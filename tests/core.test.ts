@@ -1,0 +1,139 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+import { Workspace } from '../src/workspace'
+import type { Monitor } from '../src/model'
+import { newer, checked } from '../src/update'
+
+function fixture(t: import('node:test').TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), 'MoriTiles-test-'))
+  const screens: Monitor[] = [1, 1.5].map((scale, i) => {
+    const rect = { x: i ? -900 : 0, y: -20, width: 900, height: 800 }
+    return {
+      id: String(i),
+      primary: !i,
+      scale,
+      rotation: 0,
+      orientation: 'landscape',
+      bounds: rect,
+      workArea: rect,
+      pixels: rect,
+      workPixels: rect,
+    }
+  })
+  let day = new Date(2026, 8, 16, 23, 59)
+  const db = new Workspace(
+    dir,
+    () => screens,
+    () => new Date(day),
+  )
+  const other = new Workspace(
+    dir,
+    () => screens,
+    () => new Date(day),
+  )
+  t.after(() => {
+    db.close()
+    other.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+  db.widget({ id: 'a', kind: 'project' })
+  db.widget({
+    id: 'b',
+    kind: 'project',
+    placement: { displayId: '1', x: 30, y: 16, width: 310, height: 286 },
+  })
+  return { db, other, screens, midnight: () => (day = new Date(2026, 8, 17)) }
+}
+
+test('task identity, explicit date clearing, overdue work and local midnight', (t) => {
+  const { db, other, midnight } = fixture(t)
+  for (const projectId of ['a', 'b'])
+    db.task({ projectId, id: '1', text: 'Same', planned: '2026-09-16', due: '2026-09-18' })
+  db.task({ projectId: 'a', id: '2', text: 'Overdue', due: '2026-09-15' })
+  db.task({ projectId: 'a', id: '3', text: 'Tomorrow', due: '2026-09-17', dueTime: '19:30' })
+  assert.equal(other.read().today.length, 3)
+  const result = db.task({ projectId: 'a', id: '1', done: true })
+  assert.deepEqual(db.task({ projectId: 'a', id: '1', done: true }), result)
+  assert.equal(other.read().today.filter((t) => t.done).length, 1)
+  midnight()
+  assert.deepEqual(
+    db.read().today.map((t) => t.text),
+    ['Overdue', 'Tomorrow'],
+  )
+  db.task({ projectId: 'a', id: '3', due: null })
+  assert.equal(db.read().tasks.at(-1)?.dueTime, null)
+  db.widget({ id: 'a', remove: true })
+  assert.equal(db.read().tasks.length, 4)
+  assert.equal(db.read().today.length, 1)
+})
+test('preview and batch commit guard version, topology, bounds, collisions and locks', (t) => {
+  const { db, other, screens } = fixture(t)
+  const moves = db.read().widgets.map((w) => ({ id: w.id, placement: { ...w.home, y: 300 } }))
+  const preview = db.apply({ moves })
+  assert.equal(preview.committed, false)
+  const request = { moves, commit: true, expectedVersion: preview.version, topology: preview.topology }
+  screens[1].scale = 2
+  assert.throws(() => other.apply(request))
+  screens[1].scale = 1.5
+  const invalid = [moves[0], { id: 'b', placement: moves[0].placement }]
+  assert.throws(() => db.apply({ ...request, moves: invalid }))
+  assert.throws(() =>
+    db.apply({ ...request, moves: [moves[0], { id: 'b', placement: { ...moves[1].placement, x: -1 } }] }),
+  )
+  assert.equal(db.read().version, preview.version)
+  const change = db.apply(request)
+  assert.equal(other.read().widgets[1].home.y, 300)
+  assert.throws(() => other.apply(request))
+  other.undo({ undoId: change.undoId, expectedVersion: change.version })
+  assert.equal(db.read().widgets[1].home.y, 16)
+  db.widget({ id: 'b', locked: true })
+  assert.throws(() => db.apply({ moves }))
+  assert.throws(() => db.widget({ id: 'b', placement: moves[1].placement }))
+  assert.throws(() => db.undo({ expectedVersion: change.version, undoId: change.undoId }))
+})
+test('temporary moves and task writes preserve the original monitor and position', (t) => {
+  const { db, screens } = fixture(t)
+  const before = db.read().widgets[1]
+  const detached = screens.pop()!
+  assert.ok(db.read().widgets[1].temporary)
+  db.widget({ id: 'b', placement: { ...before.home, displayId: '0', x: 480 } })
+  db.task({ id: '1', projectId: 'b', text: 'Deliver' })
+  assert.equal(db.read().widgets[1].target?.x, 480)
+  screens.push(detached)
+  assert.deepEqual(db.read().widgets[1].target, before.home)
+  screens.splice(0)
+  assert.equal(db.read().widgets[1].target, null)
+})
+test('a verified SQLite backup contains committed data and rejects newer schema versions', (t) => {
+  const { db } = fixture(t)
+  db.task({ id: '1', projectId: 'a', text: 'Important' })
+  const path = db.backup()
+  const backup = new DatabaseSync(path, { readOnly: true })
+  try {
+    assert.equal(backup.prepare('PRAGMA user_version').get()?.user_version, 1)
+    assert.match(String(backup.prepare('select state from workspace').get()?.state), /Important/)
+  } finally {
+    backup.close()
+  }
+  db.db.exec('PRAGMA user_version=3')
+  assert.throws(() => new Workspace(db.directory, () => []), /newer version/)
+})
+test('updater rejects unsupported versions and unauthenticated releases', () => {
+  assert.equal(newer('0.1.10', '0.1.9'), true)
+  assert.equal(newer('0.2.1', '0.2.1'), false)
+  assert.equal(newer('0.2.1', '1.0.0'), false)
+  assert.throws(() =>
+    checked({
+      version: '0.1.1',
+      file: 'MoriTiles-Setup.exe',
+      platform: 'win32-x64',
+      bytes: 1,
+      sha256: '1'.repeat(64),
+      signature: 'AA==',
+    }),
+  )
+})

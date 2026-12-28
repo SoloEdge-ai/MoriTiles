@@ -1,0 +1,181 @@
+import { z } from 'zod'
+
+export const id = z.string().trim().min(1).max(100)
+export const title = z.string().trim().min(1).max(100)
+export const version = z.number().int().nonnegative()
+export const placement = z
+  .object({
+    displayId: id,
+    x: z.number().int(),
+    y: z.number().int(),
+    width: z.number().int().min(260).max(8192),
+    height: z.number().int().min(130).max(8192),
+  })
+  .strict()
+export const widgetFields = {
+  id,
+  kind: z.enum(['project', 'today', 'clock']).optional(),
+  title: title.optional(),
+  projectId: id.optional(),
+  placement: placement.optional(),
+  visible: z.boolean().optional(),
+  locked: z.boolean().optional(),
+  remove: z.boolean().optional(),
+  expectedVersion: version.optional(),
+}
+export const taskFields = {
+  projectId: id,
+  id,
+  text: z.string().trim().min(1).max(1000).optional(),
+  planned: z.iso.date().nullish(),
+  due: z.iso.date().nullish(),
+  dueTime: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+    .nullish(),
+  done: z.boolean().optional(),
+  expectedVersion: version.optional(),
+}
+export const layoutFields = {
+  moves: z.array(z.object({ id, placement }).strict()).min(1).max(200),
+  commit: z.boolean().default(false),
+  expectedVersion: version.optional(),
+  topology: z.string().max(100).optional(),
+}
+export const undoFields = { undoId: id, expectedVersion: version }
+export const widgetSchema = z.object(widgetFields).strict()
+export const taskSchema = z.object(taskFields).strict()
+export const layoutSchema = z.object(layoutFields).strict()
+export const undoSchema = z.object(undoFields).strict()
+export type Placement = z.infer<typeof placement>
+export type Rect = { x: number; y: number; width: number; height: number }
+export type Monitor = {
+  id: string
+  primary: boolean
+  scale: number
+  rotation: number
+  orientation: string
+  bounds: Rect
+  workArea: Rect
+  pixels: Rect
+  workPixels: Rect
+}
+export type Todo = {
+  id: string
+  projectId: string
+  text: string
+  done: boolean
+  planned: string | null
+  due: string | null
+  dueTime: string | null
+}
+export type Project = { id: string; title: string }
+export type Card = {
+  id: string
+  kind: 'project' | 'today' | 'clock'
+  title: string
+  projectId?: string
+  visible: boolean
+  locked: boolean
+  home: Placement
+  temporary?: Placement
+}
+export type Data = { projects: Project[]; tasks: Todo[]; widgets: Card[] }
+export type Resolved = Omit<Card, 'temporary'> & {
+  target: Placement | null
+  temporary: boolean
+  measured: Rect | null
+  measuredAt: string | null
+}
+export type Snapshot = Omit<Data, 'widgets'> & {
+  version: number
+  undoId: string | null
+  displays: Monitor[]
+  widgets: Resolved[]
+  live: boolean
+  topology: string
+  today: Todo[]
+  date: string
+}
+export type Lang = 'en' | 'zh-CN'
+export type Mode = 'manual' | 'notify' | 'automatic'
+export type Settings = { language: Lang; mode: Mode }
+export type Update = {
+  state: 'idle' | 'checking' | 'available' | 'latest' | 'error' | 'downloading' | 'ready'
+  version?: string
+}
+export type View = {
+  snapshot: Snapshot
+  settings: Settings
+  update: Update
+  backups: string[]
+  release: string
+  windows: boolean
+}
+
+export function localDay(date = new Date()) {
+  const two = (n: number) => String(n).padStart(2, '0')
+  return [date.getFullYear(), two(date.getMonth() + 1), two(date.getDate())].join('-')
+}
+export function forDay(tasks: Todo[], day: string) {
+  return tasks
+    .filter((t) => t.planned === day || t.due === day || (!!t.due && t.due < day && !t.done))
+    .sort(
+      (a, b) =>
+        Number(a.done) - Number(b.done) ||
+        (a.due ?? '9999').localeCompare(b.due ?? '9999') ||
+        (a.dueTime ?? '99').localeCompare(b.dueTime ?? '99'),
+    )
+}
+export function globalRect(p: Placement, d: Monitor): Rect {
+  return { x: d.workArea.x + p.x, y: d.workArea.y + p.y, width: p.width, height: p.height }
+}
+export function overlaps(a: Placement, b: Placement) {
+  return (
+    a.displayId === b.displayId &&
+    a.x < b.x + b.width &&
+    b.x < a.x + a.width &&
+    a.y < b.y + b.height &&
+    b.y < a.y + a.height
+  )
+}
+export function fits(p: Placement, displays: Monitor[]) {
+  const d = displays.find((d) => d.id === p.displayId)
+  return (
+    !!d && p.x >= 0 && p.y >= 0 && p.x + p.width <= d.workArea.width && p.y + p.height <= d.workArea.height
+  )
+}
+export function space(
+  displays: Monitor[],
+  used: Placement[],
+  width: number,
+  height: number,
+): Placement | null {
+  for (const d of displays) {
+    const others = used.filter((a) => a.displayId === d.id)
+    const xs = [24, ...others.map((p) => p.x + p.width + 16), 0, ...others.map((p) => p.x + p.width)]
+    const ys = [24, ...others.map((p) => p.y + p.height + 16), 0, ...others.map((p) => p.y + p.height)]
+    for (const y of new Set(ys))
+      for (const x of new Set(xs)) {
+        const p = { displayId: d.id, x, y, width, height }
+        if (fits(p, [d]) && !others.some((a) => overlaps(a, p))) return p
+      }
+  }
+  return null
+}
+// Reserve every available home before looking for temporary space.
+export function resolve(cards: Card[], displays: Monitor[]): Resolved[] {
+  const used = cards.filter((c) => c.visible && fits(c.home, displays)).map((c) => c.home)
+  return cards.map(({ temporary: away, ...card }) => {
+    const temporary = !fits(card.home, displays)
+    let target: Placement | null = card.visible ? card.home : null
+    if (target && temporary) {
+      target =
+        away && fits(away, displays) && !used.some((p) => overlaps(p, away))
+          ? away
+          : space(displays, used, card.home.width, card.home.height)
+      if (target) used.push(target)
+    }
+    return { ...card, target, temporary, measured: null, measuredAt: null }
+  })
+}
