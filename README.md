@@ -1,4 +1,37 @@
 # MoriTiles
 
-An AI-assisted personal workspace for Windows 11, built around local tasks, desktop widgets, and optional MCP access.
+An AI-assisted personal workspace with local tasks, independent desktop cards and optional MCP access. Built with TypeScript, React, Electron and SQLite.
+
+**[Download the Windows x64 installer](https://github.com/SoloEdge-ai/MoriTiles/releases/latest/download/MoriTiles-Setup.exe)** · [Releases](https://github.com/SoloEdge-ai/MoriTiles/releases) · [Chinese guide](docs/README.zh-CN.md)
+
+## Get started
+
+1. Run `MoriTiles-Setup.exe` under your Windows account. The current installer has no Windows Authenticode certificate. See [release notes](docs/release-notes.md) for details.
+2. Open MoriTiles. Start with a blank workspace or choose **Try sample layout**. Switch between English and Simplified Chinese from the sidebar. User content stays in the original language.
+3. Add projects and tasks. Planned dates and deadlines are independent. Today combines planned work, due tasks and overdue open items.
+4. Drag any unlocked card by its title. Use the three-dot menu to lock or hide it. Press **Ctrl+Alt+M** to bring cards forward. Press Esc to lower them. On Windows, closing the manager minimizes it to the tray. Use Quit to exit.
+5. Check Updates for manual, notify-only or install-on-exit updates. Close MCP client sessions before upgrading. Data stays in a separate local directory. Keep a separate backup before upgrading.
+
+The first release targets Windows 11 x64. Linux and macOS use the same application code and have package-build checks. Native installation and full desktop integration on those platforms remain experimental.
+
+## Develop
+
+Use Node.js 24 LTS and npm.
+
+```sh
+npm ci
+npm run typecheck
+npm test
+npm run build
+npm run smoke
+npm start
+```
+
+Use `npm run pack` for a local unpacked app or `npm run package:win` on Windows for the NSIS installer. Outputs are in `artifacts/release`. Smoke tests use an isolated profile and hidden windows on a graphical host. The installer lifecycle test is restricted to clean GitHub-hosted Windows runners.
+
+## Documentation
+
+- [Optional MCP setup and tool contracts](docs/mcp.md)
+- [Storage, permissions, updates and limitations](docs/architecture.md)
+- [Release checklist and roadmap](docs/checklist.md)
 

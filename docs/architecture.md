@@ -1,0 +1,31 @@
+# Runtime and permissions
+
+## Data model
+
+The Electron main process and each MCP process open the same local SQLite database using Node's built-in SQLite module. Each command runs through Workspace. The initial schema stores a versioned JSON document for one personal workspace, one previous state for undo and a separate live-position row. SQLite WAL mode and a short immediate transaction serialize updates. A caller supplying an obsolete version gets a conflict. Identical task writes preserve the revision. The implementation favors small personal task lists. Every edit currently rewrites the document.
+
+Projects exist independently of cards. Removing a card leaves its tasks intact. A task key is the project ID plus its task ID. Today includes tasks planned for the local day, tasks due today and unfinished overdue tasks. A future due date does not exclude work explicitly planned for today. Changing the language does not translate user content. Display names created by the sample layout are ordinary editable content.
+
+## Desktop and displays
+
+The main process owns the management window, tray, global shortcut, and one frameless window per visible card. Renderers run sandboxed with context isolation, local content and a narrow preload bridge. Every half second the desktop checks the revision, local date and display fingerprint. On resume it re-evaluates the layout. Measurement reports expire after six seconds or immediately on a revision or topology change.
+
+Electron display IDs identify monitors. Each home and current target uses DIP relative to a display work area. Screen bounds and workArea are global DIP. Windows pixels, workPixels and measured coordinates use the native DIP conversion. Other platforms currently scale sizes and keep native origins. Display IDs can change with a driver or dock. A disconnected screen causes temporary placement or a folded card when space is exhausted. Dragging a temporarily placed card updates its fallback. Reconnecting restores the home position. Manual drag allows overlap. Batch layout changes reject collisions, moved locks and stale versions.
+
+Windows cards are ordinary non-topmost windows until summoned. They do not attach to the Explorer desktop. Win+D, shell restarts, physical hotplug, mixed DPI, focus behavior, Wayland window positioning and macOS spaces still need device testing. No screenshots or other apps' content are used to inspect a layout.
+
+## Storage and recovery
+
+Windows uses `%LOCALAPPDATA%\MoriTiles`. Other systems use the Electron application data directory with a MoriTiles subdirectory. Program binaries are separate from user data. Data/workspace.db contains tasks, projects and layout. Preferences are stored separately. Backups are consistent SQLite copies made with VACUUM INTO and checked for integrity. They are local, unencrypted, and not automatically pruned.
+
+Before a manual restore, quit the desktop and disconnect all MCP sessions. Preserve a copy of the entire data directory including WAL files. Verify the chosen backup and copy it to a fresh Data directory as workspace.db. Never combine an old snapshot with another revision's WAL. Starting the app with a newer unknown schema is rejected. Version 1 supports new databases only. Future schema changes require migration and interrupted-upgrade tests before release.
+
+## Updates
+
+The Windows installer is per-user NSIS. The installed program runs a backup before replacement. Active MoriTiles processes block installation. Manual, notify-only (default) and install-on-exit modes are available. Automatic mode checks on startup and daily while the desktop runs. A signed metadata document pins a GitHub release tag, version, platform, file name, length and SHA-256. The client verifies the embedded Ed25519 public key and digest before launching the installer. Metadata is JSON, a YAML 1.2 subset. Application-level verification does not provide Windows Authenticode trust.
+
+The update request uses public GitHub release assets and does not upload personal workspace data. Without a network, local tasks and layout still work. There is no background service, autostart, forced restart, scheduled task or listening network port. If setup fails after file replacement, rerun the matching installer. Automatic rollback of application binaries and full recovery after power failure are not implemented.
+
+## Delivery
+
+Windows, Linux and macOS build on GitHub-hosted runners. The Windows job tests the installer on a clean hosted VM. A push to main publishes only after checking the associated merged PR. The initial 0.1 patch counter uses mainline position, excluding the bootstrap commit. Use merge commits or squash merges. Secrets live in the release environment restricted to main. Keep release credentials and personal data out of PR code and logs. Reruns do not overwrite a published release.

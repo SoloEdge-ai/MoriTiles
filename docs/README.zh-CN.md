@@ -1,0 +1,11 @@
+# MoriTiles
+
+[English](../README.md) · [下载 Windows x64 安装包](https://github.com/SoloEdge-ai/MoriTiles/releases/latest/download/MoriTiles-Setup.exe)
+
+1. 使用普通 Windows 账号运行 `MoriTiles-Setup.exe`。当前安装包没有 Windows Authenticode 证书，系统可能提示未知发布者。请从本仓库的 Release 下载并核对摘要。
+2. 首次打开时可以新建项目，也可以点「使用示例布局」。左下角可以切换简体中文和英文。自定义文字保持原样。
+3. 计划日期用于安排做事的时间，截止日期表示最晚完成时间。今日安排会汇总今天计划做的任务、今天到期的任务及逾期未完成项。
+4. 拖动标题移动卡片。点三个点打开卡片菜单，使用 Ctrl+Alt+M 临时唤出，按 Esc 收回。在 Windows 上关闭管理窗口后可从托盘重新打开，点「退出应用」才会完全退出。
+5. 在「数据与备份」创建备份。Windows 数据位于 `%LOCALAPPDATA%\MoriTiles`，请将重要备份另存到其他磁盘。程序支持手动检查、仅提醒和退出时自动更新。更新前请先断开 MCP 客户端。
+
+第一版主要面向 Windows 11 x64。macOS 和 Linux 处于实验阶段。有关权限、恢复及限制，请查看[架构说明](architecture.md)。如需接入 Agent，请手动参考 [MCP 设置](mcp.md)。
