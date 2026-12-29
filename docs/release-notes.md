@@ -1,3 +1,9 @@
+## Restore desktop widgets at Windows sign-in
+
+- MoriTiles now starts at Windows sign-in by default and restores visible cards without opening the manager.
+- Choose **Settings → Startup** to change either behavior. Launch MoriTiles manually or click its tray icon to open the manager.
+- Upgrades respect startup changes made in MoriTiles or Windows. Uninstalling removes the login entry.
+
 ## Plan a day and resume work
 
 - Capture tasks in the inbox. Add context, acceptance criteria, a next action, a waiting reason and a progress history with optional links. Existing tasks and their previous undo state migrate on upgrade.

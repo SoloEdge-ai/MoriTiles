@@ -36,11 +36,17 @@ Windows uses `%LOCALAPPDATA%\MoriTiles`. Other systems use the Electron applicat
 
 Before a manual restore, quit the desktop and disconnect all MCP sessions. Preserve a copy of the entire data directory including WAL files. Verify the chosen backup and copy it to a fresh Data directory as workspace.db. Never combine an old snapshot with another revision's WAL. Starting the app with a newer unknown schema is rejected. Version 1 supports new databases only. Future schema changes require migration and interrupted-upgrade tests before release.
 
+## Windows login
+
+The per-user installer registers the quoted installed executable with `--login` once, including upgrades from a version without this feature. A per-user initialization marker prevents repairs and upgrades from restoring an entry the user removed. Full uninstall clears the login command, Windows approval value and marker. No MCP client or development build registers a login item.
+
+The manager reads Windows startup approval for the named user entry. Only its startup switch changes that registration. The independent manager-at-login preference defaults to false. Login restores visible cards without activating the manager. Manual launches still open it, including a second launch from the Start menu. Tests use a temporary profile and a simulated login switch. The Windows installer job checks real registration on a disposable runner.
+
 ## Updates
 
 The Windows installer is per-user NSIS. The installed program runs a backup before replacement. Active MoriTiles processes block installation. Manual, notify-only (default) and install-on-exit modes are available. Automatic mode checks on startup and daily while the desktop runs. A signed metadata document pins a GitHub release tag, version, platform, file name, length and SHA-256. The client verifies the embedded Ed25519 public key and digest before launching the installer. Metadata is JSON, a YAML 1.2 subset. Application-level verification does not provide Windows Authenticode trust.
 
-The update request uses public GitHub release assets and does not upload personal workspace data. Without a network, local tasks and layout still work. There is no background service, autostart, forced restart, scheduled task or listening network port. If setup fails after file replacement, rerun the matching installer. Automatic rollback of application binaries and full recovery after power failure are not implemented.
+The update request uses public GitHub release assets and does not upload personal workspace data. Without a network, local tasks and layout still work. There is no background service, forced restart, scheduled task or listening network port. If setup fails after file replacement, rerun the matching installer. Automatic rollback of application binaries and full recovery after power failure are not implemented.
 
 ## Delivery
 

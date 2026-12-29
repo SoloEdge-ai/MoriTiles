@@ -1,11 +1,54 @@
 import type { Action } from './actions'
 import { translator } from './ui/primitives'
 import { useState } from 'react'
-import { Bell, Globe2, Keyboard, RefreshCw, RotateCcw } from 'lucide-react'
+import {
+  Bell,
+  Globe2,
+  Keyboard,
+  PanelsTopLeft,
+  Power,
+  RefreshCw,
+  RotateCcw,
+  type LucideIcon,
+} from 'lucide-react'
 import type { View, Lang, Mode } from './model'
 import { defaultShortcut, shortcutFromKey } from './shortcuts'
 
 type Props = { view: View; act: Action }
+
+type SwitchProps = {
+  icon: LucideIcon
+  name: string
+  label: string
+  checked: boolean
+  disabled?: boolean
+  change: (value: boolean) => Promise<boolean>
+}
+
+function PreferenceSwitch({ icon: Icon, name, label, checked, disabled, change }: SwitchProps) {
+  const [saving, setSaving] = useState(false)
+  return (
+    <label className="line preference-switch">
+      <Icon size={19} />
+      <b className="wide">{label}</b>
+      <input
+        type="checkbox"
+        role="switch"
+        name={name}
+        checked={checked}
+        disabled={disabled || saving}
+        onChange={async (e) => {
+          setSaving(true)
+          try {
+            await change(e.target.checked)
+          } finally {
+            setSaving(false)
+          }
+        }}
+      />
+    </label>
+  )
+}
 
 export function SettingsPanel({ view, act }: Props) {
   const { settings, update, windows, release, shortcutActive } = view
@@ -44,15 +87,39 @@ export function SettingsPanel({ view, act }: Props) {
           <option value="zh-CN">简体中文</option>
         </select>
       </label>
-      <label className="line">
-        <Bell size={19} />
-        <b className="wide">{t('Session notifications', '工作时段系统提醒')}</b>
-        <input
-          type="checkbox"
-          checked={settings.reminders ?? false}
-          onChange={(e) => void act('settings', { reminders: e.target.checked })}
-        />
-      </label>
+      <PreferenceSwitch
+        icon={Bell}
+        name="reminders"
+        label={t('Session notifications', '工作时段系统提醒')}
+        checked={settings.reminders ?? false}
+        change={(reminders) => act('settings', { reminders })}
+      />
+      {windows && (
+        <>
+          <h3>{t('Startup', '启动')}</h3>
+          <PreferenceSwitch
+            icon={Power}
+            name="startAtLogin"
+            label={t('Start MoriTiles at sign-in', '开机自动启动')}
+            checked={view.startAtLogin ?? false}
+            disabled={view.startAtLogin === undefined}
+            change={(enabled) => act('startup', enabled)}
+          />
+          <PreferenceSwitch
+            icon={PanelsTopLeft}
+            name="showManagerAtLogin"
+            label={t('Open the manager at sign-in', '自启时打开管理中心')}
+            checked={settings.showManagerAtLogin ?? false}
+            disabled={!view.startAtLogin}
+            change={(showManagerAtLogin) => act('settings', { showManagerAtLogin })}
+          />
+          {view.startAtLogin === undefined && (
+            <p className="late">
+              {t('Windows startup settings are unavailable.', 'Windows 启动设置不可用。')}
+            </p>
+          )}
+        </>
+      )}
       <h3>{t('Keyboard shortcuts', '快捷键')}</h3>
       <div className="line shortcut-line">
         <Keyboard size={19} />

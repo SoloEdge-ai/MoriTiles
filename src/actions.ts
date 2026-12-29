@@ -8,6 +8,7 @@ export type WidgetPatch = z.input<typeof widgetSchema>
 type Payloads = {
   edit: EditorTarget
   settings: Partial<Settings>
+  startup: boolean
   project: z.input<typeof projectSchema>
   task: TaskPatch
   plan: PlanInput & { expectedVersion: number; preview: DayPlan }
