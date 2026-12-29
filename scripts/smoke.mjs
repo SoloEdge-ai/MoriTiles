@@ -230,8 +230,19 @@ try {
   assert.equal(offline.tasks.length, 4)
   assert.equal(offline.displays.length, 2)
   assert.equal(offline.live, false)
+  desktop = spawn(exe, [...base, '--login'], {
+    env,
+    windowsHide: true,
+    stdio: ['ignore', 'inherit', 'inherit'],
+  })
+  const [loginExit] = await once(desktop, 'exit')
+  assert.equal(loginExit, 0)
+  assert.ok(existsSync(join(root, 'login-checked')))
+  const restored = await call(again, 'desktop_read')
+  assert.equal(restored.version, offline.version)
+  assert.deepEqual(restored.widgets, offline.widgets)
   console.log(
-    'PASS: MCP, skills, permissions, small card controls, editors, project views, status sync, weather, layout, undo and restart.',
+    'PASS: MCP, skills, permissions, small card controls, editors, project views, status sync, weather, layout, undo, restart and silent login.',
   )
 } finally {
   clearTimeout(watchdog)

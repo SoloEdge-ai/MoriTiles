@@ -18,6 +18,12 @@ Weather data comes from [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](
 
 The installer targets Windows 11 x64. Linux and macOS use the same application code and have package-build checks. Native installation and full desktop integration on those platforms remain experimental.
 
+## Windows startup
+
+Open **Settings → Startup** to control what happens when you sign in. **Start MoriTiles at sign-in** is on by default. **Open the manager at sign-in** is off. Your visible cards return to their saved positions. Open the manager from the tray or launch MoriTiles manually at any time.
+
+Turning off startup in MoriTiles or Windows is respected on subsequent launches and upgrades. Uninstalling removes the login entry.
+
 ## Plan today
 
 Capture a title in the inbox from **Projects and tasks**, or add a task directly to **Today**. A task can have a description, acceptance criteria, next action, owner, follow-up date and progress entries with HTTPS references. Moving a task to Waiting keeps it out of the schedule. Mark a handoff ready for review when it needs your attention.

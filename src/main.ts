@@ -24,6 +24,7 @@ import { Workspace } from './workspace'
 import { monitors, synthetic } from './monitors'
 import { Updater, newer } from './update'
 import { root, testing } from './storage'
+import { showManager, windowsStartup, type Startup } from './startup'
 import { connect } from './connection'
 import { WeatherApi, weatherRequest } from './weather'
 import { WeatherService } from './weather-service'
@@ -73,6 +74,7 @@ const settingsSchema = z
     language: z.enum(['en', 'zh-CN']),
     mode: z.enum(['manual', 'notify', 'automatic']),
     reminders: z.boolean().optional(),
+    showManagerAtLogin: z.boolean().optional(),
     shortcut: z.string().regex(shortcutPattern),
   })
   .strict()
@@ -180,6 +182,12 @@ function create(id?: string, bounds?: Rect) {
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (e) => e.preventDefault())
+  // Windows can end a session without the usual before-quit event. Never
+  // interpret that as the user hiding a widget.
+  win.on('session-end', () => {
+    quitting = true
+  })
+  if (!id && windows) win.on('focus', () => win.webContents.send('refresh'))
   win.webContents.on('before-input-event', (_, input) => {
     if (input.key === 'Escape' && raised) summon(false)
   })
@@ -289,8 +297,29 @@ function report() {
   }
   ws.report(last.version, last.topology, boxes)
 }
+function startupControl(): Startup | undefined {
+  if (!windows) return
+  if (testing) {
+    let enabled = true
+    return {
+      read: () => enabled,
+      set(value) {
+        enabled = value
+      },
+    }
+  }
+  if (app.isPackaged) return windowsStartup(app, process.execPath)
+}
 function desktop() {
   prefs = loadPrefs()
+  const startup = startupControl()
+  function loginState() {
+    try {
+      return startup?.read()
+    } catch {
+      return undefined
+    }
+  }
   updater = new Updater(root, version, prefs, notify)
   weather = new WeatherService(
     root,
@@ -354,6 +383,7 @@ function desktop() {
     return connect(hub, raw, tr)
   })
   ipcMain.handle('read', (event): View => ({
+    startAtLogin: event.sender === hub?.webContents ? loginState() : undefined,
     editor: editorFor(event.sender),
     snapshot: ws.read(),
     raised,
@@ -403,6 +433,19 @@ function desktop() {
         case 'demo':
           ws.demo(prefs.language === 'zh-CN')
           break
+        case 'startup': {
+          if (!startup || event.sender !== hub?.webContents || event.senderFrame !== event.sender.mainFrame)
+            throw Error('Manager required')
+          const enabled = z.boolean().parse(value)
+          try {
+            startup.set(enabled)
+          } catch {
+            notify()
+            return 'Unable to change login startup'
+          }
+          notify()
+          return
+        }
         case 'settings': {
           const patch = settingsSchema.partial().parse(value)
           const next = settingsSchema.parse({ ...prefs, ...patch })
@@ -466,7 +509,7 @@ function desktop() {
     }
   })
   sync(true)
-  openHub()
+  if (showManager(args, prefs.showManagerAtLogin)) openHub()
   const poll = setInterval(() => {
     try {
       sync()
@@ -500,7 +543,13 @@ function desktop() {
   }, 2200)
   powerMonitor.on('resume', () => sync(true))
   app.on('activate', openHub)
-  app.on('second-instance', openHub)
+  app.on('second-instance', (_event, commandLine) => {
+    if (showManager(commandLine, prefs.showManagerAtLogin)) openHub()
+  })
+  if (windows && tray)
+    app.on('window-all-closed', () => {
+      // The tray owns the lifetime of a silent login with zero visible cards.
+    })
   app.on('before-quit', () => {
     quitting = true
   })
@@ -534,7 +583,7 @@ function desktop() {
     check()
     setInterval(check, 86400000)
   }
-  if (testing && hub) {
+  if (testing) {
     const manager = hub
     void import('../tests/window-checks').then(({ testRun }) => testRun(manager, cards, ws, sync))
   }

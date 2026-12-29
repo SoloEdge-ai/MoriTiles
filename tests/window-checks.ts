@@ -7,7 +7,7 @@ import { root } from '../src/storage'
 import type { Workspace } from '../src/workspace'
 // Runs only with a temporary test profile. No tray, visible windows or real displays.
 export async function testRun(
-  hub: BrowserWindow,
+  hub: BrowserWindow | undefined,
   cards: Map<string, BrowserWindow>,
   ws: Workspace,
   sync: (force: boolean) => void,
@@ -15,6 +15,15 @@ export async function testRun(
   const deadline = Date.now() + 45000
   const pause = () => new Promise((done) => setTimeout(done, 180))
   try {
+    if (process.argv.includes('--login')) {
+      const visible = ws.read().widgets.filter((w) => w.target)
+      if (hub || !visible.length || visible.some((w) => !cards.has(w.id)))
+        throw Error('Silent login failed to restore cards')
+      writeFileSync(join(root, 'login-checked'), 'ok')
+      app.quit()
+      return
+    }
+    if (!hub) throw Error('Manual launch did not open the manager')
     while (Date.now() < deadline) {
       await pause()
       if (!hub || hub.webContents.isLoading()) continue
@@ -59,6 +68,31 @@ export async function testRun(
         const label = language === 'en' ? 'Desktop widgets' : '桌面组件'
         await hub!.webContents.executeJavaScript("document.querySelector('[data-page=settings]').click()")
         await pause()
+        if (process.platform === 'win32') {
+          const manager = hub!.webContents
+          const checkStartup = async (enabled: boolean, show: boolean) => {
+            for (let i = 0; i < 12; i++) {
+              const correct = await manager.executeJavaScript(`(() => {
+                const startup=document.querySelector('input[name=startAtLogin]')
+                const manager=document.querySelector('input[name=showManagerAtLogin]')
+                return startup?.checked===${enabled} && !startup.disabled && manager?.checked===${show} && manager.disabled===${!enabled}
+              })()`)
+              if (correct) return
+              await pause()
+            }
+            throw Error('Incorrect startup controls')
+          }
+          await checkStartup(true, false)
+          for (const [name, enabled, show] of [
+            ['showManagerAtLogin', true, true],
+            ['startAtLogin', false, true],
+            ['startAtLogin', true, true],
+            ['showManagerAtLogin', true, false],
+          ] as const) {
+            await manager.executeJavaScript(`document.querySelector("input[name=${name}]").click()`)
+            await checkStartup(enabled, show)
+          }
+        }
         await hub!.webContents.executeJavaScript(`(() => {
           const picker=document.querySelector('[data-language]');
           if (!document.querySelector('[data-shortcut]')) throw Error('Missing shortcut setting')

@@ -80,15 +80,17 @@ function App() {
   const trError = (msg: string) =>
     !zh
       ? msg.slice(0, 180)
-      : msg.includes('Finish the running')
-        ? '请先结束正在进行的工作时段。'
-        : msg.includes('space')
-          ? '屏幕空间不足，请隐藏部分卡片或调整布局。'
-          : msg.includes('Conflict')
-            ? '数据已变化，请重试。'
-            : msg.includes('time')
-              ? '设置时间时请同时选择截止日期。'
-              : '无法保存，请检查输入或刷新后重试。'
+      : msg === 'Unable to change login startup'
+        ? '无法更改开机自启，请检查 Windows 启动应用设置。'
+        : msg.includes('Finish the running')
+          ? '请先结束正在进行的工作时段。'
+          : msg.includes('space')
+            ? '屏幕空间不足，请隐藏部分卡片或调整布局。'
+            : msg.includes('Conflict')
+              ? '数据已变化，请重试。'
+              : msg.includes('time')
+                ? '设置时间时请同时选择截止日期。'
+                : '无法保存，请检查输入或刷新后重试。'
   const act: Action = async (...args) => {
     fail('')
     try {

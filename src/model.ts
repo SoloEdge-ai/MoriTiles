@@ -158,12 +158,19 @@ export type Snapshot = Omit<Data, 'widgets'> & {
 }
 export type Lang = 'en' | 'zh-CN'
 export type Mode = 'manual' | 'notify' | 'automatic'
-export type Settings = { language: Lang; mode: Mode; reminders?: boolean; shortcut: string }
+export type Settings = {
+  language: Lang
+  mode: Mode
+  reminders?: boolean
+  shortcut: string
+  showManagerAtLogin?: boolean
+}
 export type Update = {
   state: 'idle' | 'checking' | 'available' | 'latest' | 'error' | 'downloading' | 'ready'
   version?: string
 }
 export type View = {
+  startAtLogin?: boolean
   editor?: EditorTarget
   shortcutActive: boolean
   raised: boolean

@@ -175,6 +175,47 @@ main {
 .preferences .line {
   min-height: 66px;
 }
+.preference-switch {
+  cursor: pointer;
+}
+.preference-switch input {
+  appearance: none;
+  flex: none;
+  box-sizing: border-box;
+  margin: 0;
+  width: 40px;
+  height: 23px;
+  padding: 3px;
+  background: #818f81;
+  border-radius: 16px;
+  cursor: inherit;
+}
+.preference-switch input::before {
+  content: '';
+  display: block;
+  width: 17px;
+  height: 17px;
+  background: var(--paper);
+  border-radius: 50%;
+}
+.preference-switch input:checked {
+  background: var(--green);
+}
+.preference-switch input:checked::before {
+  transform: translateX(17px);
+}
+.preference-switch:has(input:disabled) {
+  opacity: 0.55;
+  cursor: default;
+}
+@media (forced-colors: active) {
+  .preference-switch input {
+    appearance: auto;
+  }
+  .preference-switch input::before {
+    display: none;
+  }
+}
 .preferences select {
   border: 1px solid #d5dece;
   background: #fffef9;

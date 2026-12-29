@@ -21,3 +21,26 @@
     ${EndIf}
   ${EndIf}
 !macroend
+
+; Apply the default once, including upgrades from versions without login startup.
+; A missing Run value after that can mean the user explicitly opted out.
+!macro customInstall
+  ReadRegDWORD $0 HKCU "Software\SoloEdge-ai\MoriTiles" "LoginInitialized"
+  ${If} $0 != 1
+    ClearErrors
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "MoriTiles" '"$appExe" --login'
+    ${IfNot} ${Errors}
+      WriteRegDWORD HKCU "Software\SoloEdge-ai\MoriTiles" "LoginInitialized" 1
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+!macro customUnInstall
+  ${IfNot} ${isUpdated}
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "MoriTiles"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "MoriTiles"
+    DeleteRegValue HKCU "Software\SoloEdge-ai\MoriTiles" "LoginInitialized"
+    DeleteRegKey /ifempty HKCU "Software\SoloEdge-ai\MoriTiles"
+    ClearErrors
+  ${EndIf}
+!macroend
