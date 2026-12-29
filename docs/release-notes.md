@@ -1,3 +1,10 @@
+## AI integrations
+
+- Connect Codex, Claude Code, Claude Desktop or Cursor from the manager. Copy JSON for another local MCP client.
+- Choose layout-only access or grant a trusted client workspace read and write access. Connections are opt-in.
+- Five built-in skills cover everyday workspace use, projects, planning, card placement and reviews. The layout-only connection has a dedicated inspection guide. Clients can also call `get_guide`.
+- MCP now starts directly in the bundled Node runtime. If you manually configured the 0.1 executable, remove that entry in the client and reconnect once in **AI integrations**.
+
 ## Install on Windows 11 (x64)
 
 Download **MoriTiles-Setup.exe**, then run it under your normal Windows account. The installer installs or updates the app for the current user. Quit MoriTiles and disconnect active MCP sessions first.

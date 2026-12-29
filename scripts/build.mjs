@@ -1,14 +1,16 @@
 import { build } from 'esbuild'
-import { copyFileSync, mkdirSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs'
 mkdirSync('dist', { recursive: true })
 const common = { bundle: true, minify: true, legalComments: 'eof', logLevel: 'info' }
 await build({
   ...common,
-  entryPoints: ['src/main.ts', 'src/preload.ts'],
+  entryPoints: ['src/main.ts', 'src/preload.ts', 'src/mcp.ts'],
+  define: { MORITILES_VERSION: JSON.stringify(JSON.parse(readFileSync('package.json', 'utf8')).version) },
   outdir: 'dist',
   outExtension: { '.js': '.cjs' },
   format: 'cjs',
   platform: 'node',
+  loader: { '.md': 'text' },
   target: 'node22',
   external: ['electron'],
 })

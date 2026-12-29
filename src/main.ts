@@ -12,7 +12,7 @@ import {
   Tray,
 } from 'electron'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, join, resolve, dirname } from 'node:path'
+import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { z } from 'zod'
 import { globalRect } from './model'
@@ -20,25 +20,15 @@ import type { Snapshot, Settings, View, Rect } from './model'
 import { Workspace } from './workspace'
 import { monitors, synthetic, asPlacement } from './monitors'
 import { Updater, newer } from './update'
-import { protocolInput, serve } from './mcp'
+import { root, testing } from './storage'
+import { connect } from './connection'
+import type { ConnectionResult } from './integrations'
 
 const args = process.argv.slice(app.isPackaged ? 1 : 2)
-const mock = process.env.MORITILES_TEST_ROOT
-if (
-  mock &&
-  (dirname(resolve(mock)) !== resolve(tmpdir()) || !/^MoriTiles-test-[a-zA-Z0-9]+$/.test(basename(mock)))
-)
-  throw Error('Invalid test root')
-const testing = !!mock
-const protocol = args.includes('--mcp') || args.includes('--mcp-readonly')
-const input = protocol ? protocolInput() : undefined
 const preparing = args.indexOf('--prepare-update')
 const version = app.getVersion()
 const windows = process.platform === 'win32'
-const root =
-  mock ??
-  join(windows ? process.env.LOCALAPPDATA || app.getPath('appData') : app.getPath('appData'), 'MoriTiles')
-const startUI = !protocol && preparing === -1
+const startUI = preparing === -1
 const profile = startUI
   ? join(root, 'Session')
   : mkdtempSync(join(testing ? root : tmpdir(), 'MoriTiles-session-'))
@@ -208,7 +198,12 @@ function create(id?: string, bounds?: Rect) {
       }
     })
   }
-  void win.loadFile(join(__dirname, 'index.html'), { query: id ? { id } : {} })
+  const query: Record<string, string> = id
+    ? { id }
+    : args.includes('--integrations')
+      ? { page: 'agents' }
+      : {}
+  void win.loadFile(join(__dirname, 'index.html'), { query })
   return win
 }
 function sync(force = false) {
@@ -216,6 +211,7 @@ function sync(force = false) {
   const s = ws.read()
   if (!force && last && s.version === last.version && s.date === last.date && s.topology === last.topology)
     return
+  if (s.topology !== last?.topology) ws.publishDisplays(s.displays)
   last = s
   applying = true
   try {
@@ -280,6 +276,16 @@ function desktop() {
     }
     globalShortcut.register('CommandOrControl+Alt+M', () => summon())
   }
+  ipcMain.handle('integrate', async (event, raw: unknown): Promise<ConnectionResult> => {
+    if (
+      testing ||
+      !hub ||
+      event.sender !== hub.webContents ||
+      event.senderFrame !== hub.webContents.mainFrame
+    )
+      return 'failed'
+    return connect(hub, raw, tr)
+  })
   ipcMain.handle(
     'read',
     (): View => ({
@@ -438,7 +444,32 @@ async function testRun() {
         throw Error('Language change was not applied')
       }
       await switchTo('zh-CN')
+      const integrations = async (access: 'layout' | 'workspace', label: string) => {
+        const page = hub!.webContents
+        await page.executeJavaScript("document.querySelector('[data-page=agents]').click()")
+        await pause()
+        if (access === 'workspace') {
+          await page.executeJavaScript("document.querySelector('[data-access=workspace]').click()")
+          await pause()
+        }
+        const ok = await page.executeJavaScript(`(() => {
+          const section = document.querySelector('.integrations')
+          return section.querySelectorAll('.client').length === 5 &&
+            section.querySelector('[aria-pressed=true]').dataset.access === '${access}' &&
+            section.innerText.includes('${label}') && section.scrollWidth <= section.clientWidth
+        })()`)
+        if (!ok) throw Error('Invalid AI integrations view')
+        await page.executeJavaScript(
+          'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))',
+        )
+        await pause()
+        writeFileSync(join(root, 'agents-' + access + '.png'), (await page.capturePage()).toPNG())
+        await page.executeJavaScript("document.querySelector('[data-page=cards]').click()")
+        await pause()
+      }
+      await integrations('layout', '仅读取布局')
       await switchTo('en')
+      await integrations('workspace', 'Read & write')
       if (JSON.stringify(ws.read().tasks) !== JSON.stringify(initial.tasks))
         throw Error('Switching languages changed tasks')
       for (let i = 0; i < check.length; i++) {
@@ -483,17 +514,7 @@ async function boot() {
     app.exit(0)
     return
   }
-  if (protocol) {
-    let closed = false
-    const end = () => {
-      if (!closed) {
-        closed = true
-        ws.close()
-        app.exit(0)
-      }
-    }
-    await serve(ws, args.includes('--mcp-readonly'), version, end, input!)
-  } else desktop()
+  desktop()
 }
 boot().catch((error) => {
   console.error(error)

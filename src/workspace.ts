@@ -27,7 +27,7 @@ export class Workspace {
   readonly backups: string
   constructor(
     readonly directory: string,
-    readonly screens: () => Monitor[],
+    readonly screens: () => Monitor[] = () => this.savedDisplays(),
     readonly now = () => new Date(),
   ) {
     const data = join(directory, 'Data')
@@ -60,7 +60,19 @@ export class Workspace {
         `)
       })
     }
+    this.db.exec(
+      'CREATE TABLE IF NOT EXISTS displays (id INTEGER PRIMARY KEY CHECK(id=1), snapshot TEXT NOT NULL)',
+    )
     this.row()
+  }
+  // Only the desktop measures screens. Refresh the saved display geometry
+  // independently of the user's workspace revision and undo history.
+  publishDisplays(displays: Monitor[]) {
+    this.db.prepare('INSERT OR REPLACE INTO displays VALUES(1,?)').run(JSON.stringify(displays))
+  }
+  private savedDisplays(): Monitor[] {
+    const row = this.db.prepare('SELECT snapshot FROM displays WHERE id=1').get()
+    return row ? JSON.parse(String(row.snapshot)) : []
   }
   private atomic<T>(action: () => T): T {
     this.db.exec('BEGIN IMMEDIATE')
