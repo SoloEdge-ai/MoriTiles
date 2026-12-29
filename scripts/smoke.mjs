@@ -1,10 +1,21 @@
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { Client } from '@modelcontextprotocol/client'
+import { SkillsClient } from '@modelcontextprotocol/client/ext/skills'
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import assert from 'node:assert/strict'
-import { mkdtempSync, existsSync, writeFileSync, copyFileSync, mkdirSync, rmSync, readdirSync } from 'node:fs'
+import {
+  mkdtempSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
+  copyFileSync,
+  mkdirSync,
+  rmSync,
+  readdirSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { setTimeout as pause } from 'node:timers/promises'
 
@@ -13,6 +24,9 @@ const exe = process.argv[2] ? resolve(process.argv[2]) : createRequire(import.me
 const base = process.argv[2] ? [] : ['.']
 const env = { ...process.env, MORITILES_TEST_ROOT: root }
 delete env.ELECTRON_RUN_AS_NODE
+const entry = process.argv[2] ? join(dirname(exe), 'resources', 'mcp.cjs') : resolve('dist/mcp.cjs')
+const nodeEnv = { ...env, ELECTRON_RUN_AS_NODE: '1' }
+const version = JSON.parse(readFileSync('package.json', 'utf8')).version
 const clients = []
 let desktop
 const watchdog = setTimeout(() => {
@@ -20,11 +34,40 @@ const watchdog = setTimeout(() => {
   process.exit(2)
 }, 90000)
 async function connect(flag) {
-  const client = new Client({ name: 'local-smoke', version: '1.0.0' })
-  const pipe = new StdioClientTransport({ command: exe, args: [...base, flag], env, stderr: 'inherit' })
+  const client = new Client(
+    { name: 'local-smoke', version: '1.0.0' },
+    { versionNegotiation: { mode: 'auto' } },
+  )
+  const pipe = new StdioClientTransport({
+    command: exe,
+    args: [entry, flag],
+    env: nodeEnv,
+    stderr: 'inherit',
+  })
   clients.push(client)
+  client.onerror = (e) => {
+    throw e
+  }
   await client.connect(pipe, { timeout: 15000 })
   return client
+}
+// Inspect the raw stream before the SDK has a chance to parse or ignore a line.
+async function checkFirstByte() {
+  const proc = spawn(exe, [entry, '--mcp-readonly'], { env: nodeEnv, windowsHide: true })
+  const closed = once(proc, 'close')
+  const first = once(proc.stdout, 'data')
+  const _meta = {
+    'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+    'io.modelcontextprotocol/clientInfo': { name: 'wire-test', version: '1.0.0' },
+    'io.modelcontextprotocol/clientCapabilities': {},
+  }
+  proc.stdin.write(
+    JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'server/discover', params: { _meta } }) + '\n',
+  )
+  const bytes = await Promise.race([first, closed])
+  proc.stdin.end()
+  assert.equal(bytes[0]?.[0], 0x7b, 'MCP stdout must start with a JSON object')
+  assert.equal((await closed)[0], 0)
 }
 async function until(predicate) {
   for (let i = 0; i < 120; i++) {
@@ -39,17 +82,50 @@ const call = async (client, name, args = {}) => {
   assert.ok(!answer.isError, JSON.stringify(answer.content))
   return JSON.parse(answer.content[0].text)
 }
+async function checkSkills(client, topics) {
+  const catalog = new SkillsClient(client)
+  assert.ok(catalog.supported)
+  const { skills } = await catalog.list()
+  assert.deepEqual(skills.map((s) => s.frontmatter.name).sort(), [...topics].sort())
+  for (const entry of skills) {
+    const { skill } = await catalog.get(entry.uri)
+    const file = await catalog.read(skill)
+    assert.ok(file.verified)
+    const guide = await client.callTool({ name: 'get_guide', arguments: { topic: entry.frontmatter.name } })
+    assert.equal(guide.content[0].text, file.text)
+  }
+}
 try {
+  await checkFirstByte()
   const read = await connect('--mcp-readonly')
+  assert.equal(read.getServerVersion().version, version)
+  await checkSkills(read, ['layout-inspection'])
   assert.deepEqual(
     (await read.listTools()).tools.map((t) => t.name),
-    ['layout_read'],
+    ['get_guide', 'layout_read'],
   )
   await assert.rejects(() => call(read, 'widget_put', { id: 'blocked', kind: 'today' }))
+  assert.match(read.getInstructions(), /layout-only/)
+  assert.equal((await read.listResources()).resources.length, 1)
+  assert.ok((await read.callTool({ name: 'get_guide', arguments: { topic: 'daily-planning' } })).isError)
+  await assert.rejects(() => read.readResource({ uri: 'skill://daily-planning/SKILL.md' }))
   const write = await connect('--mcp')
-  assert.equal((await write.listTools()).tools.length, 6)
+  await checkSkills(write, [
+    'moritiles',
+    'project-management',
+    'daily-planning',
+    'desktop-organization',
+    'workspace-review',
+  ])
+  assert.equal((await write.listTools()).tools.length, 7)
+  assert.match(write.getInstructions(), /expectedVersion/)
+  assert.equal((await write.listResources()).resources.length, 5)
+  assert.match((await write.callTool({ name: 'get_guide', arguments: {} })).content[0].text, /daily-planning/)
   const run = (name, args) => call(write, name, args)
   assert.equal((await run('layout_read')).widgets.length, 0)
+  assert.equal((await run('desktop_read')).live, false)
+  desktop = spawn(exe, base, { env, windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'] })
+  await until(() => existsSync(join(root, 'ready')))
   const { date } = await run('desktop_read')
   for (const [id, kind, displayId, x, title] of [
     ['a', 'project', 'test-0', 410, 'MoriTiles'],
@@ -76,10 +152,8 @@ try {
   }
   const before = await run('desktop_read')
   assert.equal(before.today.length, 2)
-  assert.equal(before.live, false)
+  assert.equal(before.displays.length, 2)
   assert.ok(!JSON.stringify(await call(read, 'layout_read')).includes('Review the new layout'))
-  desktop = spawn(exe, base, { env, windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'] })
-  await until(() => existsSync(join(root, 'ready')))
   await until(async () => (await run('layout_read')).live)
   await run('task_put', { projectId: 'a', id: 'same', done: true })
   assert.equal((await run('desktop_read')).today.filter((t) => t.done).length, 1)
@@ -104,7 +178,7 @@ try {
     desktop.once('exit', (code) => (code === 0 ? done() : reject(Error('Desktop failed: ' + code)))),
   )
   assert.equal((await run('layout_read')).live, false)
-  assert.equal(readdirSync(root).filter((n) => n.endsWith('.png')).length, 5)
+  assert.equal(readdirSync(root).filter((n) => n.endsWith('.png')).length, 7)
   if (process.env.MORI_CAPTURE === '1') {
     mkdirSync('artifacts/qa', { recursive: true })
     for (const f of readdirSync(root).filter((f) => f.endsWith('.png')))
@@ -112,8 +186,13 @@ try {
   }
   await write.close()
   const again = await connect('--mcp')
-  assert.equal((await call(again, 'desktop_read')).tasks.length, 4)
-  console.log('PASS: MCP access, tasks, isolated desktop, window measurement, undo and restart.')
+  const offline = await call(again, 'desktop_read')
+  assert.equal(offline.tasks.length, 4)
+  assert.equal(offline.displays.length, 2)
+  assert.equal(offline.live, false)
+  console.log(
+    'PASS: clean MCP stdout, verified skills, permissions, integrations UI, tasks, layout, undo and offline restart.',
+  )
 } finally {
   clearTimeout(watchdog)
   for (const c of clients) await c.close().catch(() => {})

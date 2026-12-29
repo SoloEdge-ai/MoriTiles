@@ -8,4 +8,6 @@
 4. 拖动标题移动卡片。点三个点打开卡片菜单，使用 Ctrl+Alt+M 临时唤出，按 Esc 收回。在 Windows 上关闭管理窗口后可从托盘重新打开，点「退出应用」才会完全退出。
 5. 在「数据与备份」创建备份。Windows 数据位于 `%LOCALAPPDATA%\MoriTiles`，请将重要备份另存到其他磁盘。程序支持手动检查、仅提醒和退出时自动更新。更新前请先断开 MCP 客户端。
 
-第一版主要面向 Windows 11 x64。macOS 和 Linux 处于实验阶段。有关权限、恢复及限制，请查看[架构说明](architecture.md)。如需接入 Agent，请手动参考 [MCP 设置](mcp.md)。
+6. 在「AI 接入」中选择权限和客户端。默认仅读取布局。要让 Agent 安排任务，选择「工作空间读写」。接入后在新对话中试试「MoriTiles 里今天还有哪些事没做？」。详见 [MCP 设置](mcp.md)。
+
+安装包面向 Windows 11 x64。macOS 和 Linux 处于实验阶段。有关权限、恢复及限制，请查看[架构说明](architecture.md)。

@@ -111,6 +111,7 @@ small {
   height: 100vh;
 }
 aside {
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   padding: 30px 15px 15px;
@@ -290,6 +291,92 @@ form h3 {
   background: var(--paper);
   box-shadow: 0 1px 4px #304f3626;
   font-weight: 600;
+}
+.access {
+  border-radius: 16px;
+  padding: 16px 20px;
+  background:
+    linear-gradient(95deg, #eff2e5 20%, #eff2e5ec 52%, #eff2e512 96%),
+    url(./forest.png) right 60% / 64% auto no-repeat #eff2e5;
+}
+.access .modes {
+  max-width: 355px;
+  background: #dce6d5;
+  margin: 10px 0 8px;
+}
+.access .modes button {
+  min-height: 34px;
+  padding: 6px 10px;
+}
+.access p {
+  color: var(--green);
+  max-width: 72%;
+}
+.integrations .sub {
+  margin: 17px 0 4px;
+}
+.client {
+  border-bottom: 1px solid var(--rule);
+}
+.client .line {
+  padding: 7px 0;
+  border: 0;
+}
+.client .seal {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+.client .seal svg {
+  width: 18px;
+}
+.client button {
+  font-size: 13px;
+  padding: 7px 11px;
+}
+.client .connect {
+  min-width: 86px;
+  background: var(--wash);
+  font-weight: 600;
+}
+.client .connect:hover {
+  background: var(--green);
+  color: var(--paper);
+}
+.client p {
+  padding: 0 0 9px 44px;
+  color: var(--green);
+}
+.recipe {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding-top: 17px;
+  font-size: 14px;
+}
+.recipe p {
+  margin-top: 4px;
+}
+@media (max-width: 810px) {
+  .access p {
+    max-width: 85%;
+  }
+  .integrations .sub {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .client .line {
+    gap: 4px;
+  }
+  .client button {
+    padding: 7px;
+  }
+  nav button {
+    gap: 7px;
+    padding-left: 8px;
+    font-size: 13px;
+  }
 }
 .widget {
   position: absolute;

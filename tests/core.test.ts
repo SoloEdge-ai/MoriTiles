@@ -49,6 +49,31 @@ function fixture(t: import('node:test').TestContext) {
   return { db, other, screens, midnight: () => (day = new Date(2026, 8, 17)) }
 }
 
+test('display snapshots survive desktop exit without editing user state or undo', (t) => {
+  const { db, screens } = fixture(t)
+  const agent = new Workspace(db.directory)
+  try {
+    assert.deepEqual(agent.read().displays, [])
+    const { version, undoId } = agent.read()
+    db.publishDisplays(screens)
+    const shown = agent.read()
+    assert.deepEqual(shown.displays, screens)
+    assert.equal(shown.version, version)
+    assert.equal(shown.undoId, undoId)
+    assert.equal(shown.live, false)
+    const moves = [{ id: 'a', placement: { ...shown.widgets[0].home, x: 108 } }]
+    const plan = agent.apply({ moves })
+    db.publishDisplays(screens.slice(0, 1))
+    assert.throws(
+      () => agent.apply({ moves, commit: true, expectedVersion: version, topology: plan.topology }),
+      /topology/,
+    )
+    assert.equal(agent.read().version, version)
+  } finally {
+    agent.close()
+  }
+})
+
 test('task identity, explicit date clearing, overdue work and local midnight', (t) => {
   const { db, other, midnight } = fixture(t)
   for (const projectId of ['a', 'b'])

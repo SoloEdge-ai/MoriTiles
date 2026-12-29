@@ -25,8 +25,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          patch=$(($(git rev-list --count --first-parent HEAD) - 2))
-          echo "number=0.1.$patch" >> "$GITHUB_OUTPUT"
+          base=$(node -p 'require("./package.json").version')
+          [[ "$base" =~ ^[0-9]+\.[0-9]+\.0$ ]] || exit 1
+          start=$(git log -1 --format=%H --first-parent -G '^  "version": ' HEAD -- package.json)
+          test -n "$start"
+          patch=$(git rev-list --count --first-parent "$start..HEAD")
+          echo "number=${base%.*}.$patch" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REPOSITORY" == "SoloEdge-ai/MoriTiles" ]]; then
             for attempt in {1..6}; do
               number=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[] | select(.merged_at != null and .base.ref == "main" and .merge_commit_sha == env.GITHUB_SHA) | .number')

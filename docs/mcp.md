@@ -1,18 +1,31 @@
 # Optional local MCP access
 
-The app never edits your client configuration. In Codex, add this example to your own config.toml after replacing the placeholder with the absolute executable path.
+Open **AI integrations** in the manager. Choose a permission level for this connection and click **Connect**. Check the proposed client and scope. You can also copy a command or JSON for manual setup. Only connect local clients you trust. They may share tool results with their model provider.
 
-```toml
-[mcp_servers.moritiles]
-command = 'C:\Path\To\MoriTiles.exe'
-args = ['--mcp-readonly']
-```
+| Client | Setup |
+| --- | --- |
+| Codex | Confirm registration via the Codex CLI. An existing moritiles entry is left in place. |
+| Claude Code | Confirm user-level registration via the Claude CLI. |
+| Claude Desktop | Confirm installation of the generated local .mcpb bundle. If file association is unavailable, import the selected file in Settings → Extensions. Keep this machine-specific file private. |
+| Cursor | Review the MCP installation link in Cursor and approve the setup there. |
+| Other local stdio clients | Copy JSON and merge the moritiles entry into the client's MCP settings. |
 
-Use the target of the installed Windows shortcut. For development, use the Electron executable and pass the absolute repository directory as the first argument. Reload the client. Remove this section to disconnect. Use `--mcp` instead of `--mcp-readonly` only for a trusted client. The client starts a windowless stdio process, which exits on EOF. There is no server port or permanent service.
+MoriTiles never edits a client settings file. CLI registration needs the native client executable on PATH. If unavailable, run the copied command in PowerShell on Windows or a POSIX terminal elsewhere. Reload the client and start a new conversation. Changing the selector only affects new connections. To change access or revoke it, remove the server or extension in the client and end the running session.
+
+**Layout only** shares monitor geometry, card titles and positions. Try “Where are my MoriTiles cards?” **Read & write** allows the client to read and change all projects, tasks and cards. Try “Plan the review for today and keep its Friday deadline.” Permission to use individual tools and load skills depends on the client.
+
+## Discovery and startup
+
+The client launches the installed executable in Node mode with `ELECTRON_RUN_AS_NODE=1`, the absolute path to `resources/mcp.cjs` and one access argument (`--mcp-readonly` or `--mcp`). Use the generated setup for this release. If you set up a direct executable-only command in 0.1, remove it and reconnect once. No TCP listener, extra Node installation, repository or separate skill download is needed.
+
+Server instructions describe the active scope. The [MCP Skills extension](https://skills.extensions.modelcontextprotocol.io/) publishes verified skill resources. The same Markdown is available through `get_guide` without a skills-aware client. Layout access offers only `layout-inspection`. Workspace access offers `moritiles`, `project-management`, `daily-planning`, `desktop-organization` and `workspace-review`. Guides never include workspace data.
+
+The desktop publishes display geometry to SQLite. Start it once to initialize the layout. When the desktop is closed, MCP uses the last known display configuration. Open MoriTiles to refresh measurements after changing monitors.
 
 | Tool | Contract |
 | --- | --- |
-| layout_read | The only tool exposed in read-only mode. Returns display geometry, titles, home and target positions, locks, visibility and fresh window measurements. Treat titles as potentially private. No task text. |
+| get_guide | Read the scope's default guide or supply a topic from its list. Available with both permissions. |
+| layout_read | Returns display geometry, titles, home and target positions, locks, visibility and fresh window measurements. Treat titles as potentially private. No task text. Available with both permissions. |
 | desktop_read | Returns projects, tasks, Today, revision and current undo target. |
 | widget_put | Use a stable id and a kind of project, today or clock. New project cards create their project. Partial writes preserve omitted fields. Use visible, locked or remove for lifecycle changes. |
 | task_put | Use projectId and id. Supply text on creation. planned and due use YYYY-MM-DD, dueTime uses HH:mm. Pass null to clear dates or time, and done to complete or reopen. |

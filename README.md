@@ -12,7 +12,9 @@ An AI-assisted personal workspace with local tasks, independent desktop cards an
 4. Drag any unlocked card by its title. Use the three-dot menu to lock or hide it. Press **Ctrl+Alt+M** to bring cards forward. Press Esc to lower them. On Windows, closing the manager minimizes it to the tray. Use Quit to exit.
 5. Check Updates for manual, notify-only or install-on-exit updates. Close MCP client sessions before upgrading. Data stays in a separate local directory. Keep a separate backup before upgrading.
 
-The first release targets Windows 11 x64. Linux and macOS use the same application code and have package-build checks. Native installation and full desktop integration on those platforms remain experimental.
+6. Open **AI integrations** and choose a client and an access level. The default shares only the layout. Select **Read & write** for task planning. After connecting, try “What work is left in MoriTiles today?” See the [setup guide](docs/mcp.md) for details.
+
+The installer targets Windows 11 x64. Linux and macOS use the same application code and have package-build checks. Native installation and full desktop integration on those platforms remain experimental.
 
 ## Develop
 

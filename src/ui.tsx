@@ -29,14 +29,18 @@ import {
   Layers,
   Power,
   Monitor,
+  Cable,
 } from 'lucide-react'
 import type { View, Todo, Resolved, Lang } from './model'
+import type { Integration, ConnectionResult } from './integrations'
+import { Integrations } from './integrations-view'
 import './ui.css'
 
 declare global {
   interface Window {
     mori: {
       read: () => Promise<View>
+      integrate: (request: Integration) => Promise<ConnectionResult>
       act: (key: string, data?: unknown) => Promise<string | undefined>
       listen: (fn: () => void) => () => void
     }
@@ -48,7 +52,9 @@ const uid = () => crypto.randomUUID()
 type Modal = { type: 'project' } | { type: 'task'; projectId?: string; item?: Todo }
 function App() {
   const [view, set] = useState<View>()
-  const [page, nav] = useState('cards')
+  const [page, nav] = useState(
+    new URLSearchParams(location.search).get('page') === 'agents' ? 'agents' : 'cards',
+  )
   const [error, fail] = useState('')
   const [modal, open] = useState<Modal | null>(null)
   const [options, menu] = useState(false)
@@ -369,6 +375,7 @@ function App() {
   const pages = [
     ['cards', <PanelsTopLeft />, t('Desktop widgets', '桌面组件')],
     ['tasks', <ListChecks />, t('Projects & tasks', '项目与任务')],
+    ['agents', <Cable />, t('AI integrations', 'AI 接入')],
     ['data', <Database />, t('Data & backups', '数据与备份')],
     ['updates', <RefreshCw />, t('Updates', '版本更新')],
   ] as const
@@ -392,7 +399,7 @@ function App() {
         </div>
         <nav>
           {pages.map(([id, icon, text]) => (
-            <button key={id} className={page === id ? 'selected' : ''} onClick={() => nav(id)}>
+            <button key={id} data-page={id} className={page === id ? 'selected' : ''} onClick={() => nav(id)}>
               {icon}
               {text}
               {id === 'updates' && (queued || update.state === 'available') && <i />}
@@ -410,7 +417,12 @@ function App() {
       <main>
         <header>
           <h1>{pages.find((x) => x[0] === page)?.[2]}</h1>
-          {page === 'updates' ? (
+          {page === 'agents' ? (
+            <small>
+              <ShieldCheck size={16} />
+              {t('Local MCP', '本地 MCP')} · v{release}
+            </small>
+          ) : page === 'updates' ? (
             <small>GitHub Releases</small>
           ) : page === 'data' ? (
             <ShieldCheck />
@@ -421,6 +433,7 @@ function App() {
             </>
           )}
         </header>
+        {page === 'agents' && <Integrations zh={zh} windows={windows} />}
         {page === 'cards' && (
           <>
             <div className="banner">

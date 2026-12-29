@@ -4,6 +4,8 @@
 
 The Electron main process and each MCP process open the same local SQLite database using Node's built-in SQLite module. Each command runs through Workspace. The initial schema stores a versioned JSON document for one personal workspace, one previous state for undo and a separate live-position row. SQLite WAL mode and a short immediate transaction serialize updates. A caller supplying an obsolete version gets a conflict. Identical task writes preserve the revision. The implementation favors small personal task lists. Every edit currently rewrites the document.
 
+The desktop owns screen detection and publishes a display snapshot on startup and topology changes. The MCP entry point runs directly in Electron's Node runtime with no GUI startup. It reads this cache from SQLite, including while the desktop is offline. Display changes leave workspace revisions and undo intact. Both entry points and the embedded guides ship in one versioned installation.
+
 Projects exist independently of cards. Removing a card leaves its tasks intact. A task key is the project ID plus its task ID. Today includes tasks planned for the local day, tasks due today and unfinished overdue tasks. A future due date does not exclude work explicitly planned for today. Changing the language does not translate user content. Display names created by the sample layout are ordinary editable content.
 
 ## Desktop and displays
@@ -28,4 +30,4 @@ The update request uses public GitHub release assets and does not upload persona
 
 ## Delivery
 
-Windows, Linux and macOS build on GitHub-hosted runners. The Windows job tests the installer on a clean hosted VM. A push to main publishes only after checking the associated merged PR. The initial 0.1 patch counter uses mainline position, excluding the bootstrap commit. Use merge commits or squash merges. Secrets live in the release environment restricted to main. Keep release credentials and personal data out of PR code and logs. Reruns do not overwrite a published release.
+Windows, Linux and macOS build on GitHub-hosted runners. The Windows job tests the installer on a clean hosted VM. A push to main publishes only after checking the associated merged PR. Set the base version to X.Y.0 in package.json and the lockfile for a new series. The patch number counts first-parent commits since that version change. Use merge commits or squash merges. Secrets live in the release environment restricted to main. Keep release credentials and personal data out of PR code and logs. Reruns do not overwrite a published release.
