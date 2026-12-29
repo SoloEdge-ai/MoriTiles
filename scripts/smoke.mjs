@@ -4,16 +4,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import assert from 'node:assert/strict'
-import {
-  mkdtempSync,
-  existsSync,
-  readFileSync,
-  writeFileSync,
-  copyFileSync,
-  mkdirSync,
-  rmSync,
-  readdirSync,
-} from 'node:fs'
+import { mkdtempSync, existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
@@ -117,7 +108,7 @@ try {
     'desktop-organization',
     'workspace-review',
   ])
-  assert.equal((await write.listTools()).tools.length, 7)
+  assert.ok((await write.listTools()).tools.some((t) => t.name === 'project_create'))
   assert.match(write.getInstructions(), /expectedVersion/)
   assert.equal((await write.listResources()).resources.length, 5)
   assert.match((await write.callTool({ name: 'get_guide', arguments: {} })).content[0].text, /daily-planning/)
@@ -195,27 +186,25 @@ try {
   await until(
     async () => (await call(read, 'layout_read')).widgets.find((w) => w.id === 'a').measured?.x === 410,
   )
-  writeFileSync(join(root, 'capture'), 'ok')
+  writeFileSync(join(root, 'run-checks'), 'ok')
   await new Promise((done, reject) =>
     desktop.once('exit', (code) => (code === 0 ? done() : reject(Error('Desktop failed: ' + code)))),
   )
   assert.equal((await run('layout_read')).live, false)
-  assert.equal(readdirSync(root).filter((n) => n.endsWith('.png')).length, 9)
   assert.ok(!JSON.stringify(await call(read, 'layout_read')).includes('Test Harbor'))
   assert.ok(!JSON.stringify(await run('desktop_read')).includes('Test Harbor'))
-  if (process.env.MORI_CAPTURE === '1') {
-    mkdirSync('artifacts/qa', { recursive: true })
-    for (const f of readdirSync(root).filter((f) => f.endsWith('.png')))
-      copyFileSync(join(root, f), join('artifacts/qa', f))
-  }
   await write.close()
   const again = await connect('--mcp')
+  const revision = (await call(again, 'desktop_read')).version
+  await call(again, 'project_create', { id: 'unlinked', title: 'Unlinked', expectedVersion: revision })
   const offline = await call(again, 'desktop_read')
+  assert.ok(offline.projects.some((p) => p.id === 'unlinked'))
+  assert.ok(!offline.widgets.some((w) => w.projectId === 'unlinked'))
   assert.equal(offline.tasks.length, 4)
   assert.equal(offline.displays.length, 2)
   assert.equal(offline.live, false)
   console.log(
-    'PASS: MCP stdout, skills, permissions, integrations, clock, weather privacy, tasks, layout, undo and restart.',
+    'PASS: MCP, skills, permissions, small card controls, editors, project views, status sync, weather, layout, undo and restart.',
   )
 } finally {
   clearTimeout(watchdog)

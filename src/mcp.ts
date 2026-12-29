@@ -8,7 +8,7 @@ import planning from '../skills/daily-planning/SKILL.md'
 import organization from '../skills/desktop-organization/SKILL.md'
 import review from '../skills/workspace-review/SKILL.md'
 import inspection from '../skills/layout-inspection/SKILL.md'
-import { layoutFields, taskFields, undoFields, widgetFields } from './model'
+import { layoutFields, taskFields, undoFields, widgetFields, projectSchema } from './model'
 import { Workspace } from './workspace'
 import { root } from './storage'
 
@@ -74,6 +74,15 @@ async function serve() {
       () => result(ws.read()),
     )
     server.registerTool(
+      'project_create',
+      {
+        description:
+          'Create a project without adding a desktop card. Use a new stable id, title and expectedVersion.',
+        inputSchema: projectSchema.shape,
+      },
+      (args) => result(ws.createProject(args)),
+    )
+    server.registerTool(
       'widget_put',
       {
         description:
@@ -86,7 +95,7 @@ async function serve() {
       'task_put',
       {
         description:
-          'Upsert by projectId and id using expectedVersion. New tasks require text. planned is the work day, due is the deadline (local YYYY-MM-DD), dueTime uses HH:mm. Omit unchanged values. Null clears a date or time.',
+          'Upsert by projectId and id using expectedVersion. New tasks require text. Set done to complete or reopen. For open tasks, started marks work in progress. planned is the work day, due is the deadline (local YYYY-MM-DD), dueTime uses HH:mm. Omit unchanged values. Null clears a date or time.',
         inputSchema: taskFields,
       },
       (args) => result(ws.task(args)),

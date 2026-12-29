@@ -8,6 +8,7 @@ import {
   layoutSchema,
   localDay,
   overlaps,
+  projectSchema,
   resolve,
   space,
   taskSchema,
@@ -209,6 +210,16 @@ export class Workspace {
       return this.save(row, data)
     })
   }
+  createProject(input: unknown) {
+    const patch = projectSchema.parse(input)
+    return this.atomic(() => {
+      const row = this.checked(patch.expectedVersion)
+      const data: Data = JSON.parse(row.state)
+      requireState(!data.projects.some((p) => p.id === patch.id), 'Project already exists')
+      data.projects.push({ id: patch.id, title: patch.title })
+      return this.save(row, data)
+    })
+  }
   task(input: unknown) {
     const p = taskSchema.parse(input)
     return this.atomic(() => {
@@ -227,6 +238,7 @@ export class Workspace {
         id: p.id,
         text,
         done: p.done ?? old?.done ?? false,
+        ...((p.started ?? old?.started) ? { started: true } : {}),
         planned: p.planned === undefined ? (old?.planned ?? null) : p.planned,
         due: p.due === undefined ? (old?.due ?? null) : p.due,
         dueTime: p.dueTime === undefined ? (p.due === null ? null : (old?.dueTime ?? null)) : p.dueTime,

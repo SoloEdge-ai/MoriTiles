@@ -1,3 +1,4 @@
+import { CloseButton, translator } from './ui/primitives'
 import { useEffect, useRef, useState } from 'react'
 import {
   ChevronDown,
@@ -16,7 +17,6 @@ import {
   Search,
   Snowflake,
   Sun,
-  X,
 } from 'lucide-react'
 import type { City, WeatherRequest, WeatherState } from './weather'
 import type { Lang } from './model'
@@ -40,8 +40,7 @@ export function WeatherCard({ lang }: { lang: Lang }) {
   const [busy, wait] = useState(false)
   const [query, type] = useState('')
   const serial = useRef(0)
-  const zh = lang === 'zh-CN'
-  const t = (en: string, cn: string) => (zh ? cn : en)
+  const t = translator(lang)
   const { city, forecast: f, error, results, recent } = state
   const [Icon, en, cn] = condition(f?.code ?? 2, f?.day ?? true)
   const run = async (request: WeatherRequest) => {
@@ -121,9 +120,7 @@ export function WeatherCard({ lang }: { lang: Lang }) {
           <button type="submit" aria-label={t('Search', '搜索')} disabled={query.trim().length < 2}>
             <Search />
           </button>
-          <button type="button" aria-label={t('Close', '关闭')} onClick={close}>
-            <X />
-          </button>
+          <CloseButton t={t} onClose={close} />
         </form>
         <div className="places">
           <button className="locate" onClick={() => void run({ action: 'estimate' })}>

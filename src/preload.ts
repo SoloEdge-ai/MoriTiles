@@ -1,4 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
+// A raised card's global Escape shortcut can consume the normal dialog cancel event.
+ipcRenderer.on('dismiss', () => document.querySelector<HTMLDialogElement>('dialog[open]')?.requestClose())
 contextBridge.exposeInMainWorld('mori', {
   read: () => ipcRenderer.invoke('read'),
   weather: (request: unknown) => ipcRenderer.invoke('weather', request),
