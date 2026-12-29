@@ -15,6 +15,7 @@ import {
   Undo2,
   Settings2,
   Clock3,
+  CloudSun,
   CalendarDays,
   ChevronRight,
   X,
@@ -32,6 +33,9 @@ import {
   Cable,
 } from 'lucide-react'
 import type { View, Todo, Resolved, Lang } from './model'
+import type { WeatherRequest, WeatherState } from './weather'
+import { WeatherCard } from './weather-card'
+import { ClockCard } from './clock-card'
 import type { Integration, ConnectionResult } from './integrations'
 import { Integrations } from './integrations-view'
 import './ui.css'
@@ -40,6 +44,7 @@ declare global {
   interface Window {
     mori: {
       read: () => Promise<View>
+      weather: (request: WeatherRequest) => Promise<WeatherState>
       integrate: (request: Integration) => Promise<ConnectionResult>
       act: (key: string, data?: unknown) => Promise<string | undefined>
       listen: (fn: () => void) => () => void
@@ -58,7 +63,6 @@ function App() {
   const [error, fail] = useState('')
   const [modal, open] = useState<Modal | null>(null)
   const [options, menu] = useState(false)
-  const [time, tick] = useState(new Date())
   useEffect(() => {
     let running = true
     const load = () =>
@@ -67,7 +71,6 @@ function App() {
       })
     void load()
     const off = bridge.listen(load)
-    const timer = setInterval(() => tick(new Date()), 10000)
     const esc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         open(null)
@@ -78,7 +81,6 @@ function App() {
     return () => {
       running = false
       off()
-      clearInterval(timer)
       window.removeEventListener('keydown', esc)
     }
   }, [])
@@ -114,8 +116,10 @@ function App() {
   const widget = (fields: object) => act('widget', { ...fields, expectedVersion: s.version })
   const task = (fields: object) => act('task', { ...fields, expectedVersion: s.version })
   const today = t('Today', '今日安排'),
-    clock = t('Clock', '时钟')
-  const name = (w: Resolved) => w.title || (w.kind === 'today' ? today : clock)
+    clock = t('Clock', '时钟'),
+    weather = t('Weather', '天气')
+  const name = (w: Resolved) =>
+    w.title || (w.kind === 'today' ? today : w.kind === 'weather' ? weather : clock)
   const project = (id: string) => s.projects.find((p) => p.id === id)?.title
   const addTask = (projectId?: string) =>
     open(s.projects.length ? { type: 'task', projectId } : { type: 'project' })
@@ -285,19 +289,9 @@ function App() {
     return (
       <article className={'widget ' + c.kind}>
         {c.kind === 'clock' ? (
-          <div className="clockface drag">
-            <div>
-              <strong>{time.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</strong>
-              <span>
-                {time.toLocaleDateString(settings.language, {
-                  month: 'long',
-                  day: 'numeric',
-                  weekday: 'long',
-                })}
-              </span>
-            </div>
-            <Leaf size={36} />
-          </div>
+          <ClockCard lang={settings.language} />
+        ) : c.kind === 'weather' ? (
+          <WeatherCard lang={settings.language} />
         ) : (
           <>
             <header className="drag">
@@ -458,11 +452,15 @@ function App() {
                 </button>
               )}
             </div>
-            <div className="sub">
+            <div className="sub add-widgets">
               <h3>{t('My widgets', '我的卡片')}</h3>
               <button onClick={() => widget({ id: uid(), kind: 'today' })}>
                 <Plus />
                 {today}
+              </button>
+              <button onClick={() => widget({ id: uid(), kind: 'weather' })}>
+                <Plus />
+                {weather}
               </button>
               <button onClick={() => widget({ id: uid(), kind: 'clock' })}>
                 <Plus />
@@ -472,7 +470,15 @@ function App() {
             {s.widgets.map((c) => (
               <div className="line" key={c.id}>
                 <span className="seal">
-                  {c.kind === 'clock' ? <Clock3 /> : c.kind === 'today' ? <CalendarDays /> : <Trees />}
+                  {c.kind === 'weather' ? (
+                    <CloudSun />
+                  ) : c.kind === 'clock' ? (
+                    <Clock3 />
+                  ) : c.kind === 'today' ? (
+                    <CalendarDays />
+                  ) : (
+                    <Trees />
+                  )}
                 </span>
                 <div className="wide">
                   <b>{name(c)}</b>

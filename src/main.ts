@@ -22,6 +22,8 @@ import { monitors, synthetic, asPlacement } from './monitors'
 import { Updater, newer } from './update'
 import { root, testing } from './storage'
 import { connect } from './connection'
+import { WeatherApi, weatherRequest } from './weather'
+import { WeatherService } from './weather-service'
 import type { ConnectionResult } from './integrations'
 
 const args = process.argv.slice(app.isPackaged ? 1 : 2)
@@ -57,6 +59,7 @@ let quitting = false,
   applying = false
 let last: Snapshot
 let updater: Updater
+let weather: WeatherService
 let manualInstall = false
 let toastShown = false
 const settingsFile = join(root, 'preferences.json')
@@ -212,12 +215,20 @@ function sync(force = false) {
   if (!force && last && s.version === last.version && s.date === last.date && s.topology === last.topology)
     return
   if (s.topology !== last?.topology) ws.publishDisplays(s.displays)
+  if (!last || s.version !== last.version) {
+    try {
+      weather.retain(new Set(s.widgets.filter((w) => w.kind === 'weather').map((w) => w.id)))
+    } catch {
+      // The desktop remains usable even if the weather cache is read-only.
+    }
+  }
   last = s
   applying = true
   try {
     for (const [id, win] of cards)
       if (!s.widgets.some((w) => w.id === id && w.target)) {
         cards.delete(id)
+        weather.cancel(id)
         win.destroy()
       }
     for (const card of s.widgets) {
@@ -264,6 +275,18 @@ function report() {
 function desktop() {
   prefs = loadPrefs()
   updater = new Updater(root, version, prefs, notify)
+  weather = new WeatherService(
+    root,
+    new WeatherApi(
+      testing
+        ? async (url) => {
+            const host = new URL(String(url)).host
+            const fixtures = JSON.parse(readFileSync(join(root, 'weather-fixtures.json'), 'utf8'))
+            return Response.json(fixtures[host])
+          }
+        : fetch,
+    ),
+  )
   Menu.setApplicationMenu(null)
   if (!testing) {
     try {
@@ -276,6 +299,33 @@ function desktop() {
     }
     globalShortcut.register('CommandOrControl+Alt+M', () => summon())
   }
+  ipcMain.handle('weather', async (event, raw: unknown) => {
+    const entry = [...cards].find(([, win]) => win.webContents === event.sender)
+    if (
+      !entry ||
+      event.senderFrame !== event.sender.mainFrame ||
+      !last.widgets.some((w) => w.id === entry[0] && w.kind === 'weather')
+    )
+      throw Error('Weather card required')
+    const [id, win] = entry
+    const request = weatherRequest.parse(raw)
+    if (request.action === 'credit' && !testing) await shell.openExternal('https://open-meteo.com/')
+    return weather.run(id, request, prefs.language, async () => {
+      if (testing) return false
+      const choice = await dialog.showMessageBox(win, {
+        type: 'question',
+        message: tr('Estimate your city once?', '仅本次估算所在城市？'),
+        detail: tr(
+          'IPWHOIS (ipwho.is) will see your public IP address to estimate a city. A VPN or mobile network may give the wrong city. Choose a result to send approximate coordinates to Open-Meteo for weather updates. No background location checks.',
+          'IPWHOIS（ipwho.is）将通过你的公网 IP 估算城市。VPN、移动网络可能导致偏差。选中结果后，会把近似坐标发送给 Open-Meteo 获取天气。不会在后台重复定位。',
+        ),
+        buttons: [tr('Cancel', '取消'), tr('Locate once', '仅定位一次')],
+        defaultId: 0,
+        cancelId: 0,
+      })
+      return choice.response === 1
+    })
+  })
   ipcMain.handle('integrate', async (event, raw: unknown): Promise<ConnectionResult> => {
     if (
       testing ||
@@ -444,6 +494,41 @@ async function testRun() {
         throw Error('Language change was not applied')
       }
       await switchTo('zh-CN')
+      const weatherPage = cards.get('weather')!.webContents
+      const clockPage = cards.get('clock')!.webContents
+      if (
+        !(await clockPage.executeJavaScript(
+          "!!document.querySelector('.clockface .dial') && /[0-9]{2}:[0-9]{2}/.test(document.querySelector('.clockface strong').textContent)",
+        ))
+      )
+        throw Error('Missing clock')
+      await weatherPage.executeJavaScript("document.querySelector('.weather-empty button').click()")
+      await pause()
+      await weatherPage.executeJavaScript(`(() => {
+        const input=document.querySelector('.city-picker input')
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Test Harbor')
+        input.dispatchEvent(new Event('input',{bubbles:true}))
+      })()`)
+      await pause()
+      await weatherPage.executeJavaScript("document.querySelector('.city-picker form').requestSubmit()")
+      for (let attempt = 0; attempt < 20; attempt++) {
+        await pause()
+        if (await weatherPage.executeJavaScript("!!document.querySelector('.place')")) break
+      }
+      await weatherPage.executeJavaScript("document.querySelector('.place').click()")
+      for (let attempt = 0; attempt < 20; attempt++) {
+        await pause()
+        if (await weatherPage.executeJavaScript("document.body.innerText.includes('22°')")) break
+      }
+      if (
+        !(await weatherPage.executeJavaScript(
+          "document.body.innerText.includes('Test Harbor') && document.body.innerText.includes('22°')",
+        )) ||
+        !(await cards
+          .get('blank')!
+          .webContents.executeJavaScript("!!document.querySelector('.weather-empty')"))
+      )
+        throw Error('Weather search or independent selection failed')
       const integrations = async (access: 'layout' | 'workspace', label: string) => {
         const page = hub!.webContents
         await page.executeJavaScript("document.querySelector('[data-page=agents]').click()")

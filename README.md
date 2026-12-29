@@ -13,6 +13,9 @@ An AI-assisted personal workspace with local tasks, independent desktop cards an
 5. Check Updates for manual, notify-only or install-on-exit updates. Close MCP client sessions before upgrading. Data stays in a separate local directory. Keep a separate backup before upgrading.
 
 6. Open **AI integrations** and choose a client and an access level. The default shares only the layout. Select **Read & write** for task planning. After connecting, try “What work is left in MoriTiles today?” See the [setup guide](docs/mcp.md) for details.
+7. Under **Desktop widgets**, add **Weather** or **Clock**. Each weather card starts blank. Choose a city, search by name or pick a recent result. Click the city to change it. Optional IP lookup asks for confirmation each time. The clock uses your computer's local time.
+
+Weather data comes from [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), with city search based on [GeoNames](https://www.geonames.org/). The free weather service is for non-commercial use. See [data and privacy](docs/architecture.md#weather-and-clock).
 
 The installer targets Windows 11 x64. Linux and macOS use the same application code and have package-build checks. Native installation and full desktop integration on those platforms remain experimental.
 

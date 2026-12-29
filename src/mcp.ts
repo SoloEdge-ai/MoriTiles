@@ -77,7 +77,7 @@ async function serve() {
       'widget_put',
       {
         description:
-          'Create a project, today or clock card with a stable id. Project cards create their project if needed. Omitted fields are retained. Remove only detaches the card.',
+          'Create a project, today, clock or weather card with a stable id. Weather starts empty. The user selects a city directly on the card. Project cards create their project if needed. Omitted fields are retained. Remove only detaches the card.',
         inputSchema: widgetFields,
       },
       (args) => result(ws.widget(args)),

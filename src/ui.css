@@ -535,19 +535,21 @@ progress::-webkit-progress-value {
   border-radius: 0;
 }
 .clock {
-  padding: 0 20px;
+  padding: 0 15px;
+  background: linear-gradient(125deg, #fffdf5 35%, #e8efde);
 }
 .clockface {
   display: flex;
   flex: 1;
   align-items: center;
-  justify-content: space-between;
-  padding-right: 32px;
+  gap: clamp(9px, 5vw, 20px);
+  justify-content: center;
+  padding-right: 20px;
   color: var(--green);
 }
 .clockface strong {
   font:
-    normal 46px/1 Georgia,
+    normal clamp(32px, 14vw, 56px) / 1 Georgia,
     serif;
   font-variant-numeric: lining-nums;
   letter-spacing: -0.05em;
@@ -555,7 +557,238 @@ progress::-webkit-progress-value {
 .clockface span {
   display: block;
   margin-top: 7px;
+  font-size: clamp(11px, 4.2vw, 15px);
+  white-space: nowrap;
+}
+.dial {
+  width: min(29vw, 64vh, 130px);
+  filter: drop-shadow(0 2px 3px #31503c15);
+}
+.add-widgets {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.weather {
+  padding: 0;
+}
+.weather-face {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 17px 10px;
+  background:
+    linear-gradient(95deg, #fffdf4 6%, #fffdf4e6 42%, #fffdf427 98%),
+    url(./forest.png) 60% 52% / cover;
+}
+.weather-face.night {
+  background:
+    linear-gradient(95deg, #183831 9%, #203c37ea 46%, #23394488),
+    url(./forest.png) center / cover;
+  color: #fffbea;
+}
+.weather-face.night :is(button, small, p),
+.weather:has(.night) .ellipsis {
+  color: #fffbea;
+}
+.weather-top,
+.weather-footer,
+.reading,
+.details {
+  display: flex;
+  align-items: center;
+}
+.weather-top,
+.weather-footer {
+  justify-content: space-between;
+}
+.weather-top {
+  min-height: 34px;
+  padding-right: 40px;
+}
+.weather button {
+  -webkit-app-region: no-drag;
+}
+.weather-top button {
+  padding: 7px;
+}
+.location {
+  min-width: 0;
+  margin-left: -7px;
+}
+.location b {
+  font-size: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.weather-empty,
+.conditions {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 10px;
+}
+.weather-empty {
+  padding-bottom: 10px;
+}
+.weather-empty > svg,
+.reading > svg {
+  color: #bc7732;
+  stroke-width: 1.55;
+}
+.weather-empty p {
+  color: var(--green);
+}
+.weather-empty button {
   font-size: 13px;
+  padding: 7px 13px;
+}
+.reading {
+  gap: 12px;
+}
+.reading strong {
+  font:
+    normal clamp(30px, 14vw, 62px) / 1 Georgia,
+    serif;
+  font-variant-numeric: lining-nums;
+  letter-spacing: -0.05em;
+}
+.reading b {
+  display: block;
+  font-size: 14px;
+}
+.reading small,
+.details {
+  font-size: 13px;
+  color: inherit;
+  white-space: nowrap;
+}
+.details {
+  gap: 4px;
+}
+.details span {
+  margin-right: 12px;
+}
+.weather-footer small,
+.weather-footer button {
+  font-size: 11px;
+}
+.weather-footer button,
+.weather-top button:not(.location),
+.weather > .ellipsis {
+  border-radius: 18px;
+  background: #fffef3cc;
+  color: var(--green);
+  padding: 5px 8px;
+}
+.weather-face.night button,
+.weather:has(.night) .ellipsis {
+  background: #1f3b35a1;
+}
+.weather > .ellipsis {
+  top: 14px;
+  right: 12px;
+}
+.city-picker {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 9px;
+}
+.weather:has(.city-picker) > .ellipsis {
+  display: none;
+}
+.city-picker form {
+  box-shadow: none;
+  width: 100%;
+  display: flex;
+  gap: 2px;
+  padding: 1px 0 6px;
+}
+.city-picker form input {
+  flex: 1;
+  width: 0;
+}
+.city-picker form button {
+  padding: 8px;
+}
+.places {
+  overflow: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+}
+.places button {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.places .locate {
+  color: var(--green);
+  background: var(--wash);
+}
+.places p,
+.places > small {
+  padding: 6px 8px 3px;
+  font-size: 11px;
+}
+.place small,
+.place b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+.place b {
+  flex-shrink: 0;
+  max-width: 62%;
+}
+.places .reset-city {
+  color: #985b39;
+}
+@media (max-height: 190px) {
+  .weather-face {
+    padding: 6px 12px;
+  }
+  .weather-empty {
+    gap: 4px;
+    padding: 0;
+  }
+  .weather-empty > svg,
+  .details {
+    display: none;
+  }
+  .weather-top {
+    min-height: 28px;
+  }
+  .weather > .ellipsis {
+    top: 8px;
+  }
+  .reading strong {
+    font-size: 32px;
+  }
+  .reading > svg {
+    width: 32px;
+    height: 32px;
+  }
+}
+@media (max-width: 305px) {
+  .reading {
+    gap: 8px;
+  }
+  .reading > svg {
+    width: 34px;
+  }
+  .weather-face {
+    padding-left: 11px;
+    padding-right: 11px;
+  }
+  .reading small,
+  .reading b {
+    font-size: 12px;
+  }
 }
 .veil {
   position: absolute;

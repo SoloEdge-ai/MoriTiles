@@ -10,4 +10,8 @@
 
 6. 在「AI 接入」中选择权限和客户端。默认仅读取布局。要让 Agent 安排任务，选择「工作空间读写」。接入后在新对话中试试「MoriTiles 里今天还有哪些事没做？」。详见 [MCP 设置](mcp.md)。
 
+7. 在「桌面组件」中添加「天气」或「时钟」。每张天气卡初始为空，可搜索城市或选择最近使用的城市。再次点击城市名称即可切换。IP 估算每次都需要确认。时钟显示电脑本地时间。
+
+天气数据由 [Open-Meteo](https://open-meteo.com/) 按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 提供，城市搜索基于 [GeoNames](https://www.geonames.org/)。免费天气服务仅供非商业用途。详见[数据与隐私](architecture.md#weather-and-clock)。
+
 安装包面向 Windows 11 x64。macOS 和 Linux 处于实验阶段。有关权限、恢复及限制，请查看[架构说明](architecture.md)。

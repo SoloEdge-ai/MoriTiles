@@ -1,3 +1,9 @@
+## Weather and clock
+
+- Add a weather card from Desktop widgets. Choose a city by name, reuse a recent city or approve an optional one-time IP estimate. Compare multiple cities with independent cards.
+- See current conditions, high and low, apparent temperature and humidity. Last known readings stay available offline. [Open-Meteo](https://open-meteo.com/) supplies weather data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The free endpoint is for non-commercial use.
+- Read digital and analog time together with your local date. Existing clock cards update in place.
+
 ## AI integrations
 
 - Connect Codex, Claude Code, Claude Desktop or Cursor from the manager. Copy JSON for another local MCP client.
@@ -16,4 +22,4 @@ Download **MoriTiles-Setup.exe**, then run it under your normal Windows account.
 
 **Trust and recovery.** The installer has no Windows Authenticode certificate. The updater verifies an Ed25519-signed manifest and the installer digest. Manual downloads can be checked against SHA256SUMS. Back up your data before installing. The installer keeps the local workspace on repair and uninstall.
 
-This is an early release. Weather and native installers for other platforms are outside this version. Real mixed-DPI monitor changes and Windows Show Desktop behavior still need hardware validation.
+This is an early release. Native installers for other platforms are outside this version. Real mixed-DPI monitor changes and Windows Show Desktop behavior still need hardware validation.

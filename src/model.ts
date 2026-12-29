@@ -14,7 +14,7 @@ export const placement = z
   .strict()
 export const widgetFields = {
   id,
-  kind: z.enum(['project', 'today', 'clock']).optional(),
+  kind: z.enum(['project', 'today', 'clock', 'weather']).optional(),
   title: title.optional(),
   projectId: id.optional(),
   placement: placement.optional(),
@@ -72,7 +72,7 @@ export type Todo = {
 export type Project = { id: string; title: string }
 export type Card = {
   id: string
-  kind: 'project' | 'today' | 'clock'
+  kind: 'project' | 'today' | 'clock' | 'weather'
   title: string
   projectId?: string
   visible: boolean

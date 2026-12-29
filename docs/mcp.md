@@ -27,7 +27,7 @@ The desktop publishes display geometry to SQLite. Start it once to initialize th
 | get_guide | Read the scope's default guide or supply a topic from its list. Available with both permissions. |
 | layout_read | Returns display geometry, titles, home and target positions, locks, visibility and fresh window measurements. Treat titles as potentially private. No task text. Available with both permissions. |
 | desktop_read | Returns projects, tasks, Today, revision and current undo target. |
-| widget_put | Use a stable id and a kind of project, today or clock. New project cards create their project. Partial writes preserve omitted fields. Use visible, locked or remove for lifecycle changes. |
+| widget_put | Use a stable id and a kind of project, today, clock or weather. Weather cards start blank. Choose the city directly on the card. Location settings and weather queries stay outside MCP. New project cards create their project. Partial writes preserve omitted fields. Use visible, locked or remove for lifecycle changes. |
 | task_put | Use projectId and id. Supply text on creation. planned and due use YYYY-MM-DD, dueTime uses HH:mm. Pass null to clear dates or time, and done to complete or reopen. |
 | layout_apply | Send moves first for preview. Supply the same moves, commit=true, expectedVersion and topology from the preview to commit. All moves succeed or none do. |
 | desktop_undo | Pass undoId and expectedVersion of the exact most recent change. Any intervening mutation prevents stale undo. |
