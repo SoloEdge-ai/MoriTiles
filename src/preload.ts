@@ -7,6 +7,11 @@ contextBridge.exposeInMainWorld('mori', {
   resize: (request: unknown) => ipcRenderer.send('resize-widget', request),
   integrate: (request: unknown) => ipcRenderer.invoke('integrate', request),
   act: (name: string, input?: unknown) => ipcRenderer.invoke('act', name, input),
+  onToday: (fn: () => void) => {
+    const open = () => fn()
+    ipcRenderer.on('today', open)
+    return () => ipcRenderer.removeListener('today', open)
+  },
   listen: (fn: () => void) => {
     const onChange = () => fn()
     ipcRenderer.on('refresh', onChange)

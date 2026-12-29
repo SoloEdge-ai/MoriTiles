@@ -11,10 +11,11 @@ import {
   ChevronsUpDown,
   ChevronsDownUp,
 } from 'lucide-react'
-import type { Snapshot, Lang } from '../model'
+import { INBOX, type Snapshot, type Lang } from '../model'
 import { Progress, Switcher } from '../ui/primitives'
 import { TaskRow, type TaskContext } from '../ui/task-row'
-import { groupTasks, taskKey, type Group } from './planning'
+import { groupTasks, projectNext, taskKey, type Group } from './planning'
+import { projectName, taskHint } from './task-text'
 import { Board } from './board'
 import { Gantt } from './gantt'
 import './projects.css'
@@ -54,7 +55,11 @@ export function Projects({ s, lang, context, addTask, pin, update }: Props) {
   const [searchFolds, setSearchFolds] = useState<string[]>([])
   const folded = query.trim() ? searchFolds : savedFolds
   const scope = s.projects.some((p) => p.id === selected) ? selected : ''
-  const groups = groupTasks(s.projects, s.tasks, scope, query)
+  const projects = s.projects.map((p) => ({ ...p, title: projectName(p, t) }))
+  const projectCount = projects.filter((p) => p.id !== INBOX).length
+  const groups = groupTasks(projects, s.tasks, scope, query).filter(
+    (group) => group.project.id !== INBOX || group.total || scope || !projectCount,
+  )
   const visibleIds = groups.map((g) => g.project.id)
   const collapse = visibleIds.some((id) => !folded.includes(id))
   function fold(ids: string[], hide: boolean) {
@@ -66,7 +71,6 @@ export function Projects({ s, lang, context, addTask, pin, update }: Props) {
       localStorage.setItem('projects.folded', JSON.stringify([...next]))
     } catch {}
   }
-  if (!s.projects.length) return <div className="empty">{t('No projects', '暂无项目')}</div>
   const add = (id?: string) => {
     if (id) fold([id], false)
     addTask(id)
@@ -85,7 +89,7 @@ export function Projects({ s, lang, context, addTask, pin, update }: Props) {
             value={mode}
             onChange={switchMode}
           />
-          <button className="add-task" onClick={() => add(scope || undefined)}>
+          <button className="add-task" onClick={() => add(scope || INBOX)}>
             <Plus />
             {t('Add task', '添加任务')}
           </button>
@@ -100,9 +104,9 @@ export function Projects({ s, lang, context, addTask, pin, update }: Props) {
             }}
           >
             <option value="">
-              {t('All projects', '全部项目')} · {s.projects.length}
+              {t('All projects', '全部项目')} · {projectCount}
             </option>
-            {s.projects.map((p) => (
+            {projects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.title}
               </option>
@@ -155,7 +159,7 @@ export function Projects({ s, lang, context, addTask, pin, update }: Props) {
                   folded={hidden}
                   toggle={() => fold([id], !hidden)}
                   add={() => add(id)}
-                  pin={s.widgets.some((w) => w.projectId === id) ? undefined : () => pin(id)}
+                  pin={id === INBOX || s.widgets.some((w) => w.projectId === id) ? undefined : () => pin(id)}
                   search={!!query.trim()}
                 />
               )
@@ -170,8 +174,18 @@ export function Projects({ s, lang, context, addTask, pin, update }: Props) {
 function ProjectList({ group, context, folded, toggle, pin, add, search }: FoldProps & { search: boolean }) {
   const { project, tasks, complete, total } = group
   const { t } = context
-  const open = tasks.filter((task) => !task.done)
-  const finished = tasks.filter((task) => task.done)
+  const open = tasks.filter((task) => task.status !== 'done')
+  const finished = tasks.filter((task) => task.status === 'done')
+  const next = folded && projectNext(open)
+  const hint =
+    next &&
+    [
+      next.status === 'waiting' && t('Waiting', '等待中'),
+      taskHint(next, t),
+      !(next.status === 'waiting' ? next.waitingFor : next.nextAction) && next.text,
+    ]
+      .filter(Boolean)
+      .join(' · ')
   const rows = (items: typeof tasks) =>
     items.map((item) => <TaskRow key={taskKey(item)} item={item} {...context} />)
   return (
@@ -179,7 +193,10 @@ function ProjectList({ group, context, folded, toggle, pin, add, search }: FoldP
       <header className="group-heading">
         <button className="group-toggle" aria-expanded={!folded} onClick={toggle}>
           <ChevronDown />
-          <strong title={project.title}>{project.title}</strong>
+          <span className="group-name">
+            <strong title={project.title}>{project.title}</strong>
+            {hint && <small title={hint}>{hint}</small>}
+          </span>
           <Progress done={complete} total={total} label={t('Progress', '进度')} />
           <span>
             {complete} / {total}

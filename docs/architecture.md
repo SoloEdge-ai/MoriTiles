@@ -6,6 +6,10 @@ The Electron main process and each MCP process open the same local SQLite databa
 
 The desktop owns screen detection and publishes a display snapshot on startup and topology changes. The MCP entry point runs directly in Electron's Node runtime with no GUI startup. It reads this cache from SQLite, including while the desktop is offline. Display changes leave workspace revisions and undo intact. Both entry points and the embedded guides ship in one versioned installation.
 
+Schema 2 migrates current and undo task images in one transaction. A task has a single status, with an optional prior status for reopening. The inbox is a virtual project. A task move updates schedule references by composite key. A progress entry belongs to one task and its event ID suppresses duplicate deliveries.
+
+A daily plan stores ordered task references, local working hours, busy intervals, sessions and outstanding time. Preview is read-only. Confirmation recomputes the plan against the expected workspace revision and clock, then checks it against the preview before a single atomic save. Past and running sessions survive replanning. Ending work updates effort and preserves a resume note independently of completion. Optional OS notifications contain no task content.
+
 Projects exist independently of cards. Removing a card leaves its tasks intact. A task key is the project ID plus its task ID. Today includes tasks planned for the local day, tasks due today and unfinished overdue tasks. A future due date does not exclude work explicitly planned for today. Changing the language does not translate user content. Display names created by the sample layout are ordinary editable content.
 
 ## Desktop and displays

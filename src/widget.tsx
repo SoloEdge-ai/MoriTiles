@@ -1,5 +1,7 @@
-import { useState } from 'react'
-import { Ellipsis, Leaf, Lock, Plus, Trees } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { focusFor } from './day/agenda'
+import { projectName } from './projects/task-text'
+import { CalendarClock, Ellipsis, Leaf, Lock, Plus, Trees } from 'lucide-react'
 import type { Resolved, View } from './model'
 import { ClockCard } from './clock-card'
 import { WeatherCard } from './weather-card'
@@ -31,7 +33,7 @@ export function Widget({ view, card, title, context, act, addTask }: Props) {
       ) : card.kind === 'weather' ? (
         <WeatherCard lang={settings.language} />
       ) : (
-        <TaskCard card={card} context={context} title={title} addTask={addTask} view={view} />
+        <TaskCard act={act} card={card} context={context} title={title} addTask={addTask} view={view} />
       )}
       <button
         aria-label={t('Options', '更多')}
@@ -61,15 +63,48 @@ export function Widget({ view, card, title, context, act, addTask }: Props) {
   )
 }
 
-function TaskCard({ view, card, title, context, addTask }: Omit<Props, 'act'>) {
+function TaskCard({ view, card, title, context, addTask, act }: Props) {
   const { snapshot: s } = view
   const { t } = context
   const today = card.kind === 'today'
+  const [time, setTime] = useState(() => new Date().toTimeString().slice(0, 5))
+  useEffect(() => {
+    if (!today) return
+    const timer = setInterval(() => setTime(new Date().toTimeString().slice(0, 5)), 5000)
+    return () => clearInterval(timer)
+  }, [today])
+  const plan = s.plans.find((p) => p.date === s.date)
+  const { task, session, event, busy } = focusFor(s.today, plan, time)
   const list = today
-    ? s.today
-    : s.tasks.filter((x) => x.projectId === card.projectId).sort((a, b) => Number(a.done) - Number(b.done))
-  const done = list.filter((i) => i.done).length
-  const projects = new Map(s.projects.map((p) => [p.id, p.title]))
+    ? task
+      ? [task, ...s.today.filter((x) => x !== task)]
+      : s.today
+    : s.tasks
+        .filter((x) => x.projectId === card.projectId)
+        .sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done'))
+  const done = list.filter((i) => i.status === 'done').length
+  const projects = new Map(s.projects.map((p) => [p.id, projectName(p, t)]))
+  const running = !!session?.startedAt
+  const ready = !!session && session.start <= time && session.end > time && !busy
+  const canStart =
+    ready && !s.plans.some((p) => p.sessions.some((slot) => slot.startedAt && !slot.finishedAt))
+  const sessionButton = session && (running || canStart) && (
+    <button
+      className="session-control"
+      onClick={() =>
+        act('session', {
+          date: s.date,
+          projectId: session.projectId,
+          id: session.id,
+          start: session.start,
+          expectedVersion: s.version,
+          action: running ? 'finish' : 'start',
+        })
+      }
+    >
+      {running ? t('Finish session', '结束本段') : t('Start', '开始')}
+    </button>
+  )
   return (
     <>
       <header className="drag">
@@ -82,8 +117,15 @@ function TaskCard({ view, card, title, context, addTask }: Omit<Props, 'act'>) {
       </header>
       {!today && <Progress done={done} total={list.length} label={t('Progress', '进度')} />}
       <section className="list">
-        {list.map((item, index) => {
-          const featured = today && index === 0 && !item.done
+        {today && event && (
+          <button className="fixed-event" onClick={() => act('today')}>
+            <CalendarClock size={14} />
+            {busy ? t('Until ', '忙至 ') + event.end : event.start}
+            <span>{event.label || t('Busy', '忙碌')}</span>
+          </button>
+        )}
+        {list.map((item) => {
+          const featured = today && item === task
           const row = (
             <TaskRow
               key={taskKey(item)}
@@ -97,9 +139,15 @@ function TaskCard({ view, card, title, context, addTask }: Omit<Props, 'act'>) {
             <div key={taskKey(item)} className="next">
               <small>
                 <Leaf size={14} />
-                {t('Up next', '接下来')}
+                {running ? t('In progress', '进行中') : ready ? t('Now', '现在') : t('Up next', '接下来')}
+                {session && (
+                  <time>
+                    {session.start}–{session.end}
+                  </time>
+                )}
               </small>
               {row}
+              {sessionButton}
             </div>
           ) : (
             row
@@ -107,10 +155,22 @@ function TaskCard({ view, card, title, context, addTask }: Omit<Props, 'act'>) {
         })}
         {!list.length && <p className="muted">{t('No tasks', '暂无任务')}</p>}
       </section>
-      <button className="addline" onClick={() => addTask(card.projectId)}>
-        <Plus />
-        {t('Add task', '添加任务')}
-      </button>
+      <div className="card-footer">
+        <button className="addline" onClick={() => addTask(card.projectId)}>
+          <Plus />
+          {t('Add task', '添加任务')}
+        </button>
+        {today && (
+          <button
+            className="show-plan"
+            onClick={() => act('today')}
+            aria-label={t('Plan today', '安排今天')}
+            title={t('Plan today', '安排今天')}
+          >
+            <CalendarClock />
+          </button>
+        )}
+      </div>
     </>
   )
 }

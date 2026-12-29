@@ -4,7 +4,8 @@ import { mkdirSync, readdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   fits,
-  forDay,
+  INBOX,
+  version,
   layoutSchema,
   localDay,
   overlaps,
@@ -15,7 +16,22 @@ import {
   undoSchema,
   widgetSchema,
 } from './model'
-import type { Card, Data, Monitor, Placement, Rect, Snapshot, Todo } from './model'
+import type { Card, Data, Monitor, Placement, Rect, Snapshot } from './model'
+import { z } from 'zod'
+import { duplicateReport, editTask, upgradeTasks } from './tasks'
+import { work, workSchema, saveDay } from './day/work'
+import { planFields, dayPlanSchema, previewPlan } from './day/plan'
+import { agenda } from './day/agenda'
+
+export const planningFields = {
+  ...planFields,
+  expectedVersion: version,
+  previewId: z.string().length(64).optional(),
+}
+const planningSchema = z.strictObject({ ...planningFields, preview: dayPlanSchema.optional() })
+function digest(value: unknown) {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex')
+}
 
 function requireState(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message)
@@ -46,19 +62,31 @@ export class Workspace {
   private initialize() {
     this.db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;')
     const schema = () => Number(this.db.prepare('PRAGMA user_version').get()?.user_version)
-    requireState(schema() <= 1, 'A newer version of MoriTiles is required')
+    requireState(schema() <= 2, 'A newer version of MoriTiles is required')
     if (schema() === 0) {
       this.atomic(() => {
-        if (schema() === 1) return
+        if (schema() !== 0) return
         if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table'").get())
           throw new Error('Unknown database. Preserving the original file.')
         this.db.exec(`
           CREATE TABLE workspace (id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL,
             state TEXT NOT NULL CHECK(json_valid(state)), previous TEXT, undo TEXT);
-          INSERT INTO workspace VALUES (1,0,'{"projects":[],"tasks":[],"widgets":[]}',NULL,NULL);
+          INSERT INTO workspace VALUES (1,0,'{"projects":[],"tasks":[],"widgets":[],"plans":[]}',NULL,NULL);
           CREATE TABLE live (id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER, topology TEXT, at INTEGER, boxes TEXT);
-          PRAGMA user_version=1;
+          PRAGMA user_version=2;
         `)
+      })
+    }
+    if (schema() === 1) {
+      this.atomic(() => {
+        if (schema() !== 1) return
+        const row = this.row()
+        const state = upgradeTasks(row.state)
+        const previous = row.previous && upgradeTasks(row.previous)
+        this.db
+          .prepare('UPDATE workspace SET state=?, previous=?, version=version+1 WHERE id=1')
+          .run(state, previous)
+        this.db.exec('PRAGMA user_version=2')
       })
     }
     this.db.exec(
@@ -115,6 +143,7 @@ export class Workspace {
     }
     return {
       ...data,
+      projects: [{ id: INBOX, title: 'Inbox' }, ...data.projects],
       widgets,
       live,
       version: row.version,
@@ -122,7 +151,7 @@ export class Workspace {
       topology,
       displays,
       date,
-      today: forDay(data.tasks, date),
+      today: agenda(data.tasks, date, data.plans),
     }
   }
   report(version: number, topology: string, boxes: [string, Rect][]) {
@@ -172,6 +201,7 @@ export class Workspace {
         delete card.temporary
       } else card.temporary = patch.placement
     }
+    requireState(projectId !== INBOX, 'Cannot pin Inbox as a project')
     const project = data.projects.find((p) => p.id === projectId)
     const name = patch.title ?? card?.title ?? project?.title ?? (kind === 'project' ? patch.id : '')
     if (projectId && !project) data.projects.push({ id: projectId, title: name })
@@ -215,7 +245,10 @@ export class Workspace {
     return this.atomic(() => {
       const row = this.checked(patch.expectedVersion)
       const data: Data = JSON.parse(row.state)
-      requireState(!data.projects.some((p) => p.id === patch.id), 'Project already exists')
+      requireState(
+        patch.id !== INBOX && !data.projects.some((p) => p.id === patch.id),
+        'Project already exists',
+      )
       data.projects.push({ id: patch.id, title: patch.title })
       return this.save(row, data)
     })
@@ -223,30 +256,44 @@ export class Workspace {
   task(input: unknown) {
     const p = taskSchema.parse(input)
     return this.atomic(() => {
-      const row = this.checked(p.expectedVersion),
-        d: Data = JSON.parse(row.state)
+      const row = this.row()
+      const data: Data = JSON.parse(row.state)
+      if (duplicateReport(data, p)) return { version: row.version, undoId: row.undo }
       requireState(
-        d.projects.some((x) => x.id === p.projectId),
-        'Unknown project',
+        p.expectedVersion === undefined || p.expectedVersion === row.version,
+        'Conflict: read the current version and retry',
       )
-      const i = d.tasks.findIndex((t) => t.id === p.id && t.projectId === p.projectId),
-        old = d.tasks[i]
-      const text = p.text ?? old?.text
-      requireState(text, 'New tasks require text')
-      const item: Todo = {
-        projectId: p.projectId,
-        id: p.id,
-        text,
-        done: p.done ?? old?.done ?? false,
-        ...((p.started ?? old?.started) ? { started: true } : {}),
-        planned: p.planned === undefined ? (old?.planned ?? null) : p.planned,
-        due: p.due === undefined ? (old?.due ?? null) : p.due,
-        dueTime: p.dueTime === undefined ? (p.due === null ? null : (old?.dueTime ?? null)) : p.dueTime,
+      editTask(data, p, this.now())
+      return this.save(row, data)
+    })
+  }
+  plan(input: unknown) {
+    const { preview, previewId, expectedVersion, ...selection } = planningSchema.parse(input)
+    return this.atomic(() => {
+      const row = this.checked(expectedVersion)
+      const data: Data = JSON.parse(row.state)
+      const previous = data.plans.find((p) => p.date === selection.date)
+      const plan = dayPlanSchema.parse(previewPlan(data.tasks, selection, this.now(), previous))
+      const token = digest([row.version, plan])
+      const commit = !!(previewId || preview)
+      if (commit) {
+        requireState(
+          token === (preview ? digest([row.version, preview]) : previewId),
+          'Conflict: availability changed, preview again',
+        )
+        saveDay(data, plan)
       }
-      requireState(!item.dueTime || item.due, 'A due time requires a due date')
-      if (i < 0) d.tasks.push(item)
-      else d.tasks[i] = item
-      return this.save(row, d)
+      const result = commit ? this.save(row, data) : { version: row.version, undoId: null }
+      return { ...result, committed: commit, previewId: token, plan }
+    })
+  }
+  session(input: unknown) {
+    const p = workSchema.parse(input)
+    return this.atomic(() => {
+      const row = this.checked(p.expectedVersion)
+      const data: Data = JSON.parse(row.state)
+      work(data, p, this.now())
+      return this.save(row, data)
     })
   }
   apply(input: unknown) {
@@ -309,7 +356,10 @@ export class Workspace {
     return this.atomic(() => {
       const row = this.row(),
         d: Data = JSON.parse(row.state)
-      requireState(!d.projects.length && !d.widgets.length, 'Demo requires an empty workspace')
+      requireState(
+        !d.projects.length && !d.widgets.length && !d.tasks.length,
+        'Demo requires an empty workspace',
+      )
       const screens = this.screens()
       const today = localDay(this.now()),
         tomorrow = this.now()
@@ -350,7 +400,7 @@ export class Workspace {
           id: 'sample-' + i,
           projectId: i < 3 ? 'design' : 'research',
           text,
-          done: i === 2,
+          status: i === 2 ? 'done' : 'todo',
           planned: [1, 4].includes(i) ? localDay(tomorrow) : today,
           due: i === 3 ? today : localDay(tomorrow),
           dueTime: i === 3 ? '14:00' : null,

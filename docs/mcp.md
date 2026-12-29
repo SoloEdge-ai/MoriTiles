@@ -29,9 +29,21 @@ The desktop publishes display geometry to SQLite. Start it once to initialize th
 | desktop_read | Returns projects, tasks, Today, revision and current undo target. |
 | project_create | Create a project without a card. Pass a new stable id, title and expectedVersion. Read before retrying to avoid duplicates. |
 | widget_put | Use a stable id and a kind of project, today, clock or weather. Weather cards start blank. Choose the city directly on the card. Location settings and weather queries stay outside MCP. New project cards create their project. Partial writes preserve omitted fields. Use visible, locked or remove for lifecycle changes. |
-| task_put | Use projectId and id. Supply text on creation. planned and due use YYYY-MM-DD, dueTime uses HH:mm. Pass null to clear dates or time. Set done to complete or reopen. An open task with started=true appears in progress. Set started=false to move it back to To do. Omitted fields keep their values. |
+| task_put | Use projectId and id, plus text for capture. Use __inbox__ for unassigned work. Supply status (todo, doing, waiting, done), optional description, acceptance, nextAction, owner (me, agent, other), review, waitingFor, followUp, estimate and minSession. Dates use YYYY-MM-DD and dueTime uses HH:mm. Use moveTo for a project transfer. Omit unchanged fields, use null to clear optional details. |
+| day_plan | Preview the full selection with date, order, optional start/end, busy and locked intervals, and expectedVersion. Re-send the approved input with previewId to commit the entire plan. |
+| work_session | Use action start or finish with date, start, projectId, id and expectedVersion. Finish can supply a nextAction. Ending a session leaves the task open. |
 | layout_apply | Send moves first for preview. Supply the same moves, commit=true, expectedVersion and topology from the preview to commit. All moves succeed or none do. |
 | desktop_undo | Pass undoId and expectedVersion of the exact most recent change. Any intervening mutation prevents stale undo. |
+
+## Task handoffs and scheduling
+
+For meaningful changes, attach progress to task_put with a stable eventId, summary, source and optional HTTPS url. Use the current expectedVersion. Each event is recorded once per task with a local observation time. A merge can be one of many events. Report what remains, then let the task's owner verify the outcome. No background GitHub synchronization is performed.
+
+Call get_guide with daily-planning for a complete workflow. A day_plan request includes every selected task in priority order. Each order entry contains projectId and id. The optional estimate and minSession are in minutes. Busy intervals use start and end in local HH:mm. Locked intervals include the same times plus both task IDs. Check plan.unscheduled for missing estimates, deadline conflicts and insufficient time. No event is written to a calendar. Confirm the preview with the user before committing.
+
+Version 0.3 uses status in place of the earlier completion flags. Restart connected clients after an update to load the current tools and guides.
+
+## Layout
 
 Example input for a placement preview, using the display ID returned by layout_read:
 

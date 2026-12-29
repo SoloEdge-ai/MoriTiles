@@ -1,6 +1,8 @@
 import type { Action, WidgetPatch, TaskPatch } from './actions'
 import { CardManager, cardNames } from './ui/card-manager'
 import './ui.css'
+import { Today } from './day/today'
+import { INBOX } from './model'
 import './widget.css'
 import './weather-card.css'
 import './ui/task-row.css'
@@ -8,6 +10,7 @@ import './ui/controls.css'
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+  CalendarDays,
   PanelsTopLeft,
   ListChecks,
   Database,
@@ -39,6 +42,7 @@ declare global {
       resize: (request: ResizeMessage) => void
       integrate: (request: Integration) => Promise<ConnectionResult>
       act: Action<string | undefined>
+      onToday: (fn: () => void) => () => void
       listen: (fn: () => void) => () => void
     }
   }
@@ -49,7 +53,7 @@ const uid = () => crypto.randomUUID()
 function App() {
   const [view, set] = useState<View>()
   const [page, nav] = useState(
-    new URLSearchParams(location.search).get('page') === 'agents' ? 'agents' : 'cards',
+    new URLSearchParams(location.search).get('page') === 'agents' ? 'agents' : 'today',
   )
   const [error, fail] = useState('')
   const [modal, open] = useState<EditorTarget | null>(null)
@@ -61,9 +65,11 @@ function App() {
       })
     void load()
     const off = bridge.listen(load)
+    const leave = bridge.onToday(() => nav('today'))
     return () => {
       running = false
       off()
+      leave()
     }
   }, [])
   if (!view) return null
@@ -74,13 +80,15 @@ function App() {
   const trError = (msg: string) =>
     !zh
       ? msg.slice(0, 180)
-      : msg.includes('space')
-        ? '屏幕空间不足，请隐藏部分卡片或调整布局。'
-        : msg.includes('Conflict')
-          ? '数据已变化，请重试。'
-          : msg.includes('time')
-            ? '设置时间时请同时选择截止日期。'
-            : '无法保存，请检查输入或刷新后重试。'
+      : msg.includes('Finish the running')
+        ? '请先结束正在进行的工作时段。'
+        : msg.includes('space')
+          ? '屏幕空间不足，请隐藏部分卡片或调整布局。'
+          : msg.includes('Conflict')
+            ? '数据已变化，请重试。'
+            : msg.includes('time')
+              ? '设置时间时请同时选择截止日期。'
+              : '无法保存，请检查输入或刷新后重试。'
   const act: Action = async (...args) => {
     fail('')
     try {
@@ -107,12 +115,17 @@ function App() {
     else open(target)
   }
   const addTask = (projectId?: string) =>
-    edit(s.projects.length ? { type: 'task', projectId } : { type: 'project', pin: true })
+    edit({ type: 'task', projectId: projectId ?? INBOX, today: !projectId && (!!cardId || page === 'today') })
   const context: TaskContext = {
     t,
     today: s.date,
     edit: (item) => edit({ type: 'task', projectId: item.projectId, taskId: item.id }),
-    toggle: (item) => void task({ id: item.id, projectId: item.projectId, done: !item.done }),
+    toggle: (item) =>
+      void task({
+        id: item.id,
+        projectId: item.projectId,
+        status: item.status === 'done' ? (item.resumeStatus ?? 'todo') : 'done',
+      }),
   }
   const undo = (
     <button
@@ -165,6 +178,7 @@ function App() {
     ) : null
   }
   const pages = [
+    ['today', <CalendarDays />, t('Today', '今天')],
     ['cards', <PanelsTopLeft />, t('Desktop widgets', '桌面组件')],
     ['tasks', <ListChecks />, t('Projects & tasks', '项目与任务')],
     ['agents', <Cable />, t('AI integrations', 'AI 接入')],
@@ -205,6 +219,15 @@ function App() {
       <main key={page}>
         <header>
           <h1>{page === 'settings' ? t('Settings', '设置') : pages.find((x) => x[0] === page)?.[2]}</h1>
+          {page === 'today' && (
+            <>
+              {undo}
+              <button className="primary" onClick={() => addTask()}>
+                <Plus />
+                {t('New task', '新建任务')}
+              </button>
+            </>
+          )}
           {(page === 'cards' || page === 'tasks') && (
             <>
               {undo}
@@ -212,6 +235,7 @@ function App() {
             </>
           )}
         </header>
+        {page === 'today' && <Today s={s} context={context} act={act} addTask={addTask} />}
         {page === 'agents' && <Integrations zh={zh} />}
         {page === 'cards' && <CardManager view={view} t={t} act={act} widget={widget} />}
         {page === 'tasks' && (
@@ -228,7 +252,8 @@ function App() {
           <>
             <div className="line">
               <b className="wide">
-                {s.projects.length} {t('projects', '个项目')}　{s.tasks.length} {t('tasks', '项任务')}
+                {s.projects.filter((p) => p.id !== INBOX).length} {t('projects', '个项目')}　{s.tasks.length}{' '}
+                {t('tasks', '项任务')}
               </b>
               <button onClick={() => act('folder')}>
                 <Folder />

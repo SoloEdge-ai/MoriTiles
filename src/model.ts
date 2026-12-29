@@ -1,4 +1,18 @@
 import { z } from 'zod'
+import type { DayPlan } from './day/plan'
+
+export const INBOX = '__inbox__'
+export const statuses = ['todo', 'doing', 'waiting', 'done'] as const
+export type Status = (typeof statuses)[number]
+export const referenceUrl = z
+  .string()
+  .max(2048)
+  .url()
+  .refine((value) => {
+    if (!URL.canParse(value)) return false
+    const u = new URL(value)
+    return u.protocol === 'https:' && !u.username && !u.password
+  }, 'Invalid HTTPS reference')
 
 export const id = z.string().trim().min(1).max(100)
 export const title = z.string().trim().min(1).max(100)
@@ -6,7 +20,14 @@ export const version = z.number().int().nonnegative()
 export const projectSchema = z.object({ id, title, expectedVersion: version.optional() }).strict()
 export const editorSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('project'), pin: z.boolean() }).strict(),
-  z.object({ type: z.literal('task'), projectId: id.optional(), taskId: id.optional() }).strict(),
+  z
+    .object({
+      type: z.literal('task'),
+      projectId: id.optional(),
+      taskId: id.optional(),
+      today: z.boolean().optional(),
+    })
+    .strict(),
 ])
 export type EditorTarget = z.infer<typeof editorSchema>
 export const placement = z
@@ -29,6 +50,16 @@ export const widgetFields = {
   remove: z.boolean().optional(),
   expectedVersion: version.optional(),
 }
+const progressSchema = z
+  .object({
+    eventId: id,
+    summary: z.string().trim().min(1).max(2000),
+    source: title.optional(),
+    url: referenceUrl.optional(),
+  })
+  .strict()
+const note = z.string().trim().max(1000).nullish()
+const duration = z.number().int().min(1).max(1440).nullish()
 export const taskFields = {
   projectId: id,
   id,
@@ -39,8 +70,18 @@ export const taskFields = {
     .string()
     .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
     .nullish(),
-  done: z.boolean().optional(),
-  started: z.boolean().optional(),
+  status: z.enum(statuses).optional(),
+  description: z.string().trim().max(8000).nullish(),
+  acceptance: z.string().trim().max(8000).nullish(),
+  nextAction: note,
+  waitingFor: note,
+  owner: z.enum(['me', 'agent', 'other']).nullish(),
+  review: z.boolean().nullish(),
+  followUp: z.iso.date().nullish(),
+  estimate: duration,
+  minSession: duration,
+  moveTo: id.optional(),
+  progress: progressSchema.optional(),
   expectedVersion: version.optional(),
 }
 export const layoutFields = {
@@ -71,8 +112,18 @@ export type Todo = {
   id: string
   projectId: string
   text: string
-  done: boolean
-  started?: boolean
+  status: Status
+  resumeStatus?: Exclude<Status, 'done'>
+  description?: string
+  acceptance?: string
+  nextAction?: string
+  waitingFor?: string
+  followUp?: string
+  owner?: 'me' | 'agent' | 'other'
+  review?: boolean
+  estimate?: number
+  minSession?: number
+  history?: (z.output<typeof progressSchema> & { at: string; source: string })[]
   planned: string | null
   due: string | null
   dueTime: string | null
@@ -88,7 +139,7 @@ export type Card = {
   home: Placement
   temporary?: Placement
 }
-export type Data = { projects: Project[]; tasks: Todo[]; widgets: Card[] }
+export type Data = { projects: Project[]; tasks: Todo[]; widgets: Card[]; plans: DayPlan[] }
 export type Resolved = Omit<Card, 'temporary'> & {
   target: Placement | null
   temporary: boolean
@@ -107,7 +158,7 @@ export type Snapshot = Omit<Data, 'widgets'> & {
 }
 export type Lang = 'en' | 'zh-CN'
 export type Mode = 'manual' | 'notify' | 'automatic'
-export type Settings = { language: Lang; mode: Mode; shortcut: string }
+export type Settings = { language: Lang; mode: Mode; reminders?: boolean; shortcut: string }
 export type Update = {
   state: 'idle' | 'checking' | 'available' | 'latest' | 'error' | 'downloading' | 'ready'
   version?: string
@@ -130,10 +181,10 @@ export function localDay(date = new Date()) {
 }
 export function forDay(tasks: Todo[], day: string) {
   return tasks
-    .filter((t) => t.planned === day || t.due === day || (!!t.due && t.due < day && !t.done))
+    .filter((t) => t.planned === day || t.due === day || (!!t.due && t.due < day && t.status !== 'done'))
     .sort(
       (a, b) =>
-        Number(a.done) - Number(b.done) ||
+        Number(a.status === 'done') - Number(b.status === 'done') ||
         (a.due ?? '9999').localeCompare(b.due ?? '9999') ||
         (a.dueTime ?? '99').localeCompare(b.dueTime ?? '99'),
     )

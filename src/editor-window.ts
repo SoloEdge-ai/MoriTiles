@@ -22,7 +22,7 @@ export function openEditor(owner: BrowserWindow, input: unknown) {
     frame: false,
     show: false,
     skipTaskbar: true,
-    ...editorBounds(card, area, target.type === 'task' ? 434 : 240),
+    ...editorBounds(card, area, target.type === 'task' ? 618 : 240),
     resizable: false,
     alwaysOnTop: owner.isAlwaysOnTop(),
     backgroundColor: '#fffdf6',

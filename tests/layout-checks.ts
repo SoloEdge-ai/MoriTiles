@@ -57,7 +57,30 @@ export async function checkCardControls(cards: Map<string, BrowserWindow>, ws: W
   const editor = owner.getChildWindows()[0]
   if (!editor) throw Error('Missing task editor')
   await visible(editor, '.editor .close-control,.editor button[type=submit]', 2)
-  await visible(editor, '.fields input,.fields select', 6)
+  await visible(
+    editor,
+    '.fields [name=text],.fields [name=project],.fields [name=stage],.fields [name=nextAction],.fields [name=owner]',
+    5,
+  )
+  await editor.webContents.executeJavaScript(`(() => {
+    const status = document.querySelector('.fields [name=stage]')
+    status.value = 'waiting'
+    status.dispatchEvent(new Event('change', { bubbles: true }))
+  })()`)
+  await expect(
+    editor,
+    "document.querySelector('.fields [name=waitingFor]').offsetWidth > 0 && !document.querySelector('.fields [name=followUp]').disabled",
+    'Waiting controls unavailable',
+  )
+  await activate(editor, '.task-schedule summary')
+  await activate(editor, '.task-progress summary')
+  await editor.webContents.executeJavaScript("document.querySelector('.fields [name=url]').scrollIntoView()")
+  await visible(editor, '.fields [name=url],.editor .close-control,.editor button[type=submit]', 3)
+  await expect(
+    editor,
+    "document.querySelector('.fields').scrollWidth <= document.querySelector('.fields').clientWidth + 1",
+    'Task fields overflow',
+  )
   await activate(editor, '.close-control')
   if (ws.read().version !== revision)
     throw Error('Opening menus or dismissing an editor changed the workspace')
@@ -71,7 +94,7 @@ export async function checkProjectViews(hub: BrowserWindow) {
   await activate(hub, '[data-view=board]')
   await expect(
     hub,
-    "document.querySelectorAll('.lane').length===3 && document.querySelectorAll('.board-card').length===4",
+    "document.querySelectorAll('.lane').length===4 && document.querySelectorAll('.board-card').length===4",
     'Missing board cards',
   )
   await hub.webContents.executeJavaScript(`(() => {
@@ -110,6 +133,18 @@ export async function checkProjectViews(hub: BrowserWindow) {
   await activate(hub, '[data-view=list]')
   await activate(hub, '.group-heading button:last-child')
   await visible(hub, '.editor .close-control,.editor button[type=submit]', 2)
+  await expect(
+    hub,
+    "!document.querySelector('.fields [name=planned]').value",
+    'Ordinary capture should start unplanned',
+  )
+  await activate(hub, '.task-schedule summary')
+  await activate(hub, '.plan-today')
+  await expect(
+    hub,
+    "!!document.querySelector('.fields [name=planned]').value && !document.querySelector('.fields [name=due]').value",
+    'Planning today changed a deadline',
+  )
   await activate(hub, '.editor .close-control')
   await activate(hub, '[data-page=cards]')
 }

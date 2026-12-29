@@ -1,32 +1,35 @@
 import type { TaskPatch } from '../actions'
 import { useState, type DragEvent } from 'react'
-import type { Todo } from '../model'
+import { statuses, type Status, type Todo } from '../model'
 import { Completion, type TaskContext } from '../ui/task-row'
-import { stageOf, stagePatch, stages, taskKey, type Group, type Stage } from './planning'
+import { taskKey, type Group } from './planning'
+import { stageLabels, taskHint } from './task-text'
 
 type Props = { groups: Group[]; context: TaskContext; update: (patch: TaskPatch) => Promise<boolean> }
 export function Board({ groups, context, update }: Props) {
   const { t, edit, today, toggle } = context
   const [drag, setDrag] = useState<Todo>()
-  const [over, setOver] = useState<Stage>()
-  const labels = { todo: t('To do', '待办'), doing: t('In progress', '进行中'), done: t('Done', '已完成') }
-  const items = groups.flatMap(({ project, tasks }) => tasks.map((item) => ({ item, project })))
-  function change(item: Todo, stage: Stage) {
-    if (stage !== stageOf(item)) void update({ projectId: item.projectId, id: item.id, ...stagePatch(stage) })
+  const [over, setOver] = useState<Status>()
+  const labels = stageLabels(t)
+  const items = groups.flatMap(({ project, tasks }) =>
+    tasks.map((item) => ({ item, project, hint: taskHint(item, t) })),
+  )
+  function change(item: Todo, stage: Status) {
+    if (stage !== item.status) void update({ projectId: item.projectId, id: item.id, status: stage })
   }
   function stop() {
     setDrag(undefined)
     setOver(undefined)
   }
-  function drop(e: DragEvent, stage: Stage) {
+  function drop(e: DragEvent, stage: Status) {
     e.preventDefault()
     if (drag) change(drag, stage)
     stop()
   }
   return (
     <div className="board">
-      {stages.map((stage) => {
-        const cards = items.filter((c) => stageOf(c.item) === stage)
+      {statuses.map((stage) => {
+        const cards = items.filter((c) => c.item.status === stage)
         return (
           <section
             key={stage}
@@ -46,9 +49,9 @@ export function Board({ groups, context, update }: Props) {
               <span>{cards.length}</span>
             </h3>
             <div className="lane-body">
-              {cards.map(({ item, project }) => (
+              {cards.map(({ item, project, hint }) => (
                 <article
-                  className={'board-card' + (item.done ? ' done' : '')}
+                  className={'board-card' + (item.status === 'done' ? ' done' : '')}
                   key={taskKey(item)}
                   draggable
                   onDragStart={(e) => {
@@ -64,6 +67,11 @@ export function Board({ groups, context, update }: Props) {
                       <b>{item.text}</b>
                     </button>
                   </div>
+                  {hint && (
+                    <small className="board-hint" title={hint}>
+                      {hint}
+                    </small>
+                  )}
                   {groups.length > 1 && (
                     <small className="board-project" title={project.title}>
                       {project.title}
@@ -73,16 +81,19 @@ export function Board({ groups, context, update }: Props) {
                     <select
                       aria-label={t('Status', '状态') + ' · ' + item.text}
                       value={stage}
-                      onChange={(e) => change(item, e.target.value as Stage)}
+                      onChange={(e) => change(item, e.target.value as Status)}
                     >
-                      {stages.map((k) => (
+                      {statuses.map((k) => (
                         <option key={k} value={k}>
                           {labels[k]}
                         </option>
                       ))}
                     </select>
                     {item.due && (
-                      <small className={!item.done && item.due < today ? 'late' : ''} title={item.due}>
+                      <small
+                        className={item.status !== 'done' && item.due < today ? 'late' : ''}
+                        title={item.due}
+                      >
                         {t('Due ', '截止 ')}
                         {item.due.slice(5)}
                       </small>
