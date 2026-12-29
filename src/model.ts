@@ -132,6 +132,23 @@ export function forDay(tasks: Todo[], day: string) {
 export function globalRect(p: Placement, d: Monitor): Rect {
   return { x: d.workArea.x + p.x, y: d.workArea.y + p.y, width: p.width, height: p.height }
 }
+// A native move reports a rounded window rectangle. Only its origin belongs to the move.
+export function moved(start: Placement, origin: Pick<Rect, 'x' | 'y'>, display: Monitor): Placement {
+  const area = display.workArea
+  const width = Math.min(start.width, area.width)
+  const height = Math.min(start.height, area.height)
+  const x = Math.max(0, Math.min(origin.x - area.x, area.width - width))
+  const y = Math.max(0, Math.min(origin.y - area.y, area.height - height))
+  if (
+    start.displayId === display.id &&
+    x === start.x &&
+    y === start.y &&
+    width === start.width &&
+    height === start.height
+  )
+    return start
+  return { displayId: display.id, x, y, width, height }
+}
 export function overlaps(a: Placement, b: Placement) {
   return (
     a.displayId === b.displayId &&

@@ -1,3 +1,7 @@
+## Card size on scaled displays
+
+- Keep the saved card size when moving a card or restarting the app on a display with fractional scaling.
+
 ## Settings and task lists
 
 - Open **Settings** for language, keyboard shortcuts and updates. Click the current shortcut to record a replacement. **Reset** restores the default. If a combination is taken, the existing shortcut stays active.

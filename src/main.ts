@@ -15,10 +15,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, w
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { z } from 'zod'
-import { globalRect } from './model'
+import { globalRect, moved } from './model'
 import type { Snapshot, Settings, View, Rect } from './model'
 import { Workspace } from './workspace'
-import { monitors, synthetic, asPlacement } from './monitors'
+import { monitors, synthetic } from './monitors'
 import { Updater, newer } from './update'
 import { root, testing } from './storage'
 import { connect } from './connection'
@@ -235,13 +235,15 @@ function create(id?: string, bounds?: Rect) {
           d = last.displays.find((x) => x.id === String(screen.getDisplayMatching(r).id))
         const card = last.widgets.find((c) => c.id === id)
         if (d && card?.target && !card.locked) {
-          const p = asPlacement(r, d)
-          if (JSON.stringify(card.target) !== JSON.stringify(p)) {
+          const p = moved(card.target, r, d)
+          if (p !== card.target) {
             try {
               ws.widget({ id, placement: p, expectedVersion: version })
             } catch {
               /* Reapply current state after a concurrent edit. */
             }
+          } else if (r.x === d.workArea.x + p.x && r.y === d.workArea.y + p.y) {
+            return
           }
         }
         sync(true)

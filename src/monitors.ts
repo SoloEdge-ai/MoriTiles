@@ -1,5 +1,5 @@
 import { screen } from 'electron'
-import type { Monitor, Rect, Placement } from './model'
+import type { Monitor, Rect } from './model'
 
 export function monitors(): Monitor[] {
   const primary = screen.getPrimaryDisplay().id
@@ -44,15 +44,4 @@ export function synthetic(): Monitor[] {
       workPixels: rect,
     }
   })
-}
-export function asPlacement(rect: Rect, d: Monitor): Placement {
-  const width = Math.min(rect.width, d.workArea.width),
-    height = Math.min(rect.height, d.workArea.height)
-  return {
-    displayId: d.id,
-    width,
-    height,
-    x: Math.max(0, Math.min(rect.x - d.workArea.x, d.workArea.width - width)),
-    y: Math.max(0, Math.min(rect.y - d.workArea.y, d.workArea.height - height)),
-  }
 }
