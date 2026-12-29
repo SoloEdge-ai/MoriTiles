@@ -1,18 +1,8 @@
 import { useState } from 'react'
-import {
-  Eye,
-  Layers,
-  ArrowUpRight,
-  Unplug,
-  Terminal,
-  MousePointer2,
-  AppWindow,
-  Copy,
-  BookOpen,
-} from 'lucide-react'
+import { Eye, Layers, ArrowUpRight, Unplug, Terminal, MousePointer2, AppWindow, Copy } from 'lucide-react'
 import type { Integration, ConnectionResult } from './integrations'
 
-export function Integrations({ zh, windows }: { zh: boolean; windows: boolean }) {
+export function Integrations({ zh }: { zh: boolean }) {
   const t = (en: string, cn: string) => (zh ? cn : en)
   const [access, setAccess] = useState<Integration['access']>('layout')
   const [busy, setBusy] = useState(false)
@@ -40,7 +30,7 @@ export function Integrations({ zh, windows }: { zh: boolean; windows: boolean })
   return (
     <section className="integrations">
       <div className="access">
-        <h3>{t('Access for a new connection', '为新连接选择权限')}</h3>
+        <h3>{t('New connection permissions', '新连接权限')}</h3>
         <div className="modes">
           {(['layout', 'workspace'] as const).map((mode) => (
             <button
@@ -60,19 +50,12 @@ export function Integrations({ zh, windows }: { zh: boolean; windows: boolean })
         </div>
         <p>
           {full
-            ? t(
-                'A trusted client can read and edit every project, task and card.',
-                '仅授权给可信客户端。它可以读取和修改所有项目、任务与卡片。',
-              )
-            : t(
-                'Share displays, card titles and positions. Task text stays private.',
-                '仅分享屏幕布局、卡片标题与位置。任务内容保持私密。',
-              )}
+            ? t('All projects, tasks and cards', '全部项目、任务和卡片')
+            : t('Displays, card titles and positions', '屏幕、卡片标题和位置')}
         </p>
       </div>
       <div className="sub">
-        <h3>{t('Choose a client', '选择客户端')}</h3>
-        <small>{t('Manage existing connections in the client.', '已有连接请在对应客户端中管理。')}</small>
+        <h3>{t('Clients', '客户端')}</h3>
       </div>
       {clients.map(([client, name, icon]) => {
         const cli = client === 'codex' || client === 'claude'
@@ -83,14 +66,9 @@ export function Integrations({ zh, windows }: { zh: boolean; windows: boolean })
             'Registered. Restart the client and start a new chat.',
             '已注册。请重启客户端并新建对话。',
           ),
-          copied: cli
-            ? windows
-              ? t('Paste into PowerShell and run.', '已复制，请在 PowerShell 中执行。')
-              : t('Paste into a terminal and run.', '已复制，请在终端中执行。')
-            : t(
-                'Copied. Merge the moritiles entry into your client settings.',
-                '已复制，请将 moritiles 条目合并到客户端设置中。',
-              ),
+          copied: full
+            ? t('Copied · Read & write', '已复制 · 工作空间读写')
+            : t('Copied · Layout only', '已复制 · 仅读取布局'),
           opened: t(
             'Finish installation in the client, then start a new chat.',
             '请在客户端中确认安装，然后新建对话。',
@@ -138,28 +116,6 @@ export function Integrations({ zh, windows }: { zh: boolean; windows: boolean })
           </div>
         )
       })}
-      <div className="recipe">
-        <BookOpen size={18} />
-        <div>
-          <b>
-            {full
-              ? t('Try “What’s left in MoriTiles today?”', '试试说「MoriTiles 里今天还有什么没做？」')
-              : t('Try “Where are my MoriTiles cards?”', '试试说「我的 MoriTiles 卡片都放在哪里？」')}
-          </b>
-          <p>
-            {full
-              ? t(
-                  'Five built-in skills cover projects, planning, desktop layout, reviews and general use.',
-                  '内置五份指南，涵盖基础用法、项目管理、每日计划、桌面整理与工作回顾。',
-                )
-              : t(
-                  'The built-in guide explains how to inspect your layout.',
-                  '内置指南会告诉 Agent 如何查看布局。',
-                )}
-            {t(' Clients without Skills can call get_guide.', '不支持 Skills 的客户端也可调用 get_guide。')}
-          </p>
-        </div>
-      </div>
     </section>
   )
 }

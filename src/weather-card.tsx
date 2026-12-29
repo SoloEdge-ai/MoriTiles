@@ -111,7 +111,7 @@ export function WeatherCard({ lang }: { lang: Lang }) {
             aria-label={t('City', '城市')}
             autoFocus
             maxLength={100}
-            placeholder={t('Search for a city', '输入城市名搜索')}
+            placeholder={t('Search cities', '搜索城市')}
             value={query}
             onChange={(e) => {
               type(e.target.value)
@@ -153,15 +153,10 @@ export function WeatherCard({ lang }: { lang: Lang }) {
                 void run({ action: 'clear' })
               }}
             >
-              {t('Clear this card', '清空此卡片的城市')}
+              {t('Clear city', '清除城市')}
             </button>
           )}
-          <p>
-            {t(
-              'City search and forecasts by Open-Meteo · GeoNames',
-              '城市搜索和天气数据由 Open-Meteo 与 GeoNames 提供',
-            )}
-          </p>
+          <p>Open-Meteo · GeoNames</p>
         </div>
       </div>
     )
@@ -196,7 +191,6 @@ export function WeatherCard({ lang }: { lang: Lang }) {
       {!city ? (
         <div className="weather-empty">
           <CloudSun size={48} />
-          <p>{t('Choose a city for your forecast.', '选一座城市，查看当地天气。')}</p>
           <button
             className="primary"
             onClick={() => {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, type PointerEvent } from 'react'
 import { edges, type Edge, type ResizeMessage } from './resize'
 
-export function ResizeHandles({ label }: { label: string }) {
+export function ResizeHandles() {
   const active = useRef<{ pointer: number; edge: Edge; frame?: number } | undefined>(undefined)
   const cancel = () => {
     const drag = active.current
@@ -40,7 +40,6 @@ export function ResizeHandles({ label }: { label: string }) {
         <span
           key={edge}
           className={'resize-edge edge-' + edge}
-          title={label}
           onPointerDown={(e) => {
             if (e.button !== 0 || active.current) return
             e.preventDefault()

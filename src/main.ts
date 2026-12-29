@@ -25,6 +25,7 @@ import { connect } from './connection'
 import { WeatherApi, weatherRequest } from './weather'
 import { WeatherService } from './weather-service'
 import { edges, resized } from './resize'
+import { bindShortcut, defaultShortcut, shortcutPattern } from './shortcuts'
 import type { ConnectionResult } from './integrations'
 
 const args = process.argv.slice(app.isPackaged ? 1 : 2)
@@ -71,15 +72,26 @@ let manualInstall = false
 let toastShown = false
 const settingsFile = join(root, 'preferences.json')
 const settingsSchema = z
-  .object({ language: z.enum(['en', 'zh-CN']), mode: z.enum(['manual', 'notify', 'automatic']) })
+  .object({
+    language: z.enum(['en', 'zh-CN']),
+    mode: z.enum(['manual', 'notify', 'automatic']),
+    shortcut: z.string().regex(shortcutPattern),
+  })
   .strict()
 let prefs: Settings
 const tr = (a: string, b: string) => (prefs.language === 'zh-CN' ? b : a)
 function loadPrefs(): Settings {
   try {
-    return settingsSchema.parse(JSON.parse(readFileSync(settingsFile, 'utf8')))
+    return settingsSchema.parse({
+      shortcut: defaultShortcut,
+      ...JSON.parse(readFileSync(settingsFile, 'utf8')),
+    })
   } catch {
-    return { language: app.getLocale().startsWith('zh') ? 'zh-CN' : 'en', mode: 'notify' }
+    return {
+      language: app.getLocale().startsWith('zh') ? 'zh-CN' : 'en',
+      mode: 'notify',
+      shortcut: defaultShortcut,
+    }
   }
 }
 function notify() {
@@ -108,6 +120,15 @@ function summon(on = !raised) {
   }
   if (!cards.size) openHub()
   menu()
+  notify()
+}
+let shortcutActive = false
+function registerShortcut(key: string) {
+  try {
+    return testing || globalShortcut.register(key, () => summon())
+  } catch {
+    return false
+  }
 }
 function menu() {
   if (!tray) return
@@ -347,8 +368,8 @@ function desktop() {
     } catch {
       tray = undefined
     }
-    globalShortcut.register('CommandOrControl+Alt+M', () => summon())
   }
+  shortcutActive = registerShortcut(prefs.shortcut)
   ipcMain.handle('weather', async (event, raw: unknown) => {
     const entry = [...cards].find(([, win]) => win.webContents === event.sender)
     if (
@@ -390,6 +411,8 @@ function desktop() {
     'read',
     (): View => ({
       snapshot: ws.read(),
+      raised,
+      shortcutActive,
       settings: prefs,
       release: version,
       windows,
@@ -413,12 +436,27 @@ function desktop() {
           ws.demo(prefs.language === 'zh-CN')
           break
         case 'settings': {
-          const next = settingsSchema.parse(value)
-          writeFileSync(settingsFile + '.tmp', JSON.stringify(next))
-          renameSync(settingsFile + '.tmp', settingsFile)
+          const patch = settingsSchema.partial().parse(value)
+          const next = settingsSchema.parse({ ...prefs, ...patch })
+          const save = () => {
+            writeFileSync(settingsFile + '.tmp', JSON.stringify(next))
+            renameSync(settingsFile + '.tmp', settingsFile)
+          }
+          if (patch.shortcut && (!shortcutActive || prefs.shortcut !== next.shortcut)) {
+            bindShortcut(
+              shortcutActive ? prefs.shortcut : undefined,
+              next.shortcut,
+              registerShortcut,
+              (key) => {
+                if (!testing) globalShortcut.unregister(key)
+              },
+              save,
+            )
+            shortcutActive = true
+          } else save()
           Object.assign(prefs, next)
           menu()
-          if (!testing && next.mode === 'automatic' && windows) {
+          if (!testing && patch.mode === 'automatic' && windows) {
             if (updater.status.state === 'available') void updater.stage()
             else void updater.check()
           }
@@ -559,11 +597,16 @@ async function testRun() {
       sync(true)
       const switchTo = async (language: string) => {
         const label = language === 'en' ? 'Desktop widgets' : '桌面组件'
+        await hub!.webContents.executeJavaScript("document.querySelector('[data-page=settings]').click()")
+        await pause()
         await hub!.webContents.executeJavaScript(`(() => {
-          const picker=document.querySelector('select');
+          const picker=document.querySelector('[data-language]');
+          if (!document.querySelector('[data-shortcut]')) throw Error('Missing shortcut setting')
           picker.value=${JSON.stringify(language)};
           picker.dispatchEvent(new Event('change',{bubbles:true}));
         })()`)
+        await pause()
+        await hub!.webContents.executeJavaScript("document.querySelector('[data-page=cards]').click()")
         for (let attempt = 0; attempt < 15; attempt++) {
           await pause()
           if (
