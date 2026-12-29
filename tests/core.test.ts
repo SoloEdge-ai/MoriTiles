@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { Workspace } from '../src/workspace'
-import type { Monitor } from '../src/model'
+import { globalRect, moved, type Monitor } from '../src/model'
 import { resized, edges } from '../src/resize'
 import { newer, checked } from '../src/update'
 
@@ -49,6 +49,26 @@ function fixture(t: import('node:test').TestContext) {
   })
   return { db, other, screens, midnight: () => (day = new Date(2026, 8, 17)) }
 }
+
+test('native move notifications never import rounded dimensions at fractional scale', (t) => {
+  const { screens } = fixture(t)
+  const display = screens[1]
+  const start = { displayId: display.id, x: 40, y: 80, width: 317, height: 239 }
+  const rounded = { ...globalRect(start, display), width: 318, height: 240 }
+  assert.equal(moved(start, rounded, display), start)
+  const dragged = { ...rounded, x: rounded.x + 64, y: rounded.y - 20 }
+  const next = moved(start, dragged, display)
+  assert.deepEqual(next, { ...start, x: 104, y: 60 })
+  assert.equal(moved(next, dragged, display), next)
+  const small = { ...screens[0], workArea: { x: 0, y: 0, width: 300, height: 500 } }
+  assert.deepEqual(moved(next, { x: 50, y: 490 }, small), {
+    displayId: small.id,
+    x: 0,
+    y: 261,
+    width: 300,
+    height: 239,
+  })
+})
 
 test('resize handles anchor the opposite edges and stay in the current display work area', () => {
   const start = { displayId: 'second', x: 72, y: 50, width: 401, height: 481 }
