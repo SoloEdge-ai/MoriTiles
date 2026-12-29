@@ -16,6 +16,14 @@ Electron display IDs identify monitors. Each home and current target uses DIP re
 
 Windows cards are ordinary non-topmost windows until summoned. They do not attach to the Explorer desktop. Win+D, shell restarts, physical hotplug, mixed DPI, focus behavior, Wayland window positioning and macOS spaces still need device testing. No screenshots or other apps' content are used to inspect a layout.
 
+## Weather and clock
+
+Only weather card windows can invoke weather requests. A new card makes no network requests until the user searches or chooses a city. Each card can use a different city. Search terms go to [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api). After selection, the [forecast endpoint](https://open-meteo.com/en/docs) receives coordinates rounded to two decimals and returns current conditions and the city's daily high and low. Temperatures are rounded to whole degrees Celsius. The service is subject to [Open-Meteo's free non-commercial terms](https://open-meteo.com/en/terms).
+
+An optional one-time lookup asks for confirmation before contacting [IPWHOIS](https://ipwhois.io/documentation). The provider sees the public IP and may return a city far from the user. The user selects the proposed city before weather requests begin. There is no saved geolocation permission. Closing the picker, selecting a city or closing the widget aborts a pending lookup. The app excludes the IP field from its request and never logs provider responses.
+
+The desktop stores selections, the last forecast and up to five recent cities in a local unencrypted weather.json file, outside the workspace, backups and MCP API. Clearing a card keeps recent cities. Quit the app and remove weather.json to forget all weather choices. Visible cards refresh every 20 minutes, retain cached readings offline and respect provider rate limits. The analog and digital clock runs locally without a network connection.
+
 ## Storage and recovery
 
 Windows uses `%LOCALAPPDATA%\MoriTiles`. Other systems use the Electron application data directory with a MoriTiles subdirectory. Program binaries are separate from user data. Data/workspace.db contains tasks, projects and layout. Preferences are stored separately. Backups are consistent SQLite copies made with VACUUM INTO and checked for integrity. They are local, unencrypted, and not automatically pruned.

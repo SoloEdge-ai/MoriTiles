@@ -26,7 +26,7 @@ const env = { ...process.env, MORITILES_TEST_ROOT: root }
 delete env.ELECTRON_RUN_AS_NODE
 const entry = process.argv[2] ? join(dirname(exe), 'resources', 'mcp.cjs') : resolve('dist/mcp.cjs')
 const nodeEnv = { ...env, ELECTRON_RUN_AS_NODE: '1' }
-const version = JSON.parse(readFileSync('package.json', 'utf8')).version
+const version = process.argv[3] ?? JSON.parse(readFileSync('package.json', 'utf8')).version
 const clients = []
 let desktop
 const watchdog = setTimeout(() => {
@@ -124,6 +124,26 @@ try {
   const run = (name, args) => call(write, name, args)
   assert.equal((await run('layout_read')).widgets.length, 0)
   assert.equal((await run('desktop_read')).live, false)
+  writeFileSync(
+    join(root, 'weather-fixtures.json'),
+    JSON.stringify({
+      'geocoding-api.open-meteo.com': {
+        results: [
+          { name: 'Test Harbor', admin1: 'Lakeside', country: 'Test Region', latitude: 45, longitude: 121.5 },
+        ],
+      },
+      'api.open-meteo.com': {
+        current: {
+          temperature_2m: 22,
+          apparent_temperature: 21,
+          relative_humidity_2m: 60,
+          weather_code: 2,
+          is_day: 1,
+        },
+        daily: { temperature_2m_max: [24], temperature_2m_min: [17] },
+      },
+    }),
+  )
   desktop = spawn(exe, base, { env, windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'] })
   await until(() => existsSync(join(root, 'ready')))
   const { date } = await run('desktop_read')
@@ -140,6 +160,8 @@ try {
       placement: { displayId, x, y: 36, width: 350, height: kind === 'clock' ? 144 : 392 },
     })
   }
+  await run('widget_put', { id: 'weather', kind: 'weather' })
+  await run('widget_put', { id: 'blank', kind: 'weather' })
   for (const projectId of ['a', 'b']) {
     await run('task_put', {
       projectId,
@@ -178,7 +200,9 @@ try {
     desktop.once('exit', (code) => (code === 0 ? done() : reject(Error('Desktop failed: ' + code)))),
   )
   assert.equal((await run('layout_read')).live, false)
-  assert.equal(readdirSync(root).filter((n) => n.endsWith('.png')).length, 7)
+  assert.equal(readdirSync(root).filter((n) => n.endsWith('.png')).length, 9)
+  assert.ok(!JSON.stringify(await call(read, 'layout_read')).includes('Test Harbor'))
+  assert.ok(!JSON.stringify(await run('desktop_read')).includes('Test Harbor'))
   if (process.env.MORI_CAPTURE === '1') {
     mkdirSync('artifacts/qa', { recursive: true })
     for (const f of readdirSync(root).filter((f) => f.endsWith('.png')))
@@ -191,7 +215,7 @@ try {
   assert.equal(offline.displays.length, 2)
   assert.equal(offline.live, false)
   console.log(
-    'PASS: clean MCP stdout, verified skills, permissions, integrations UI, tasks, layout, undo and offline restart.',
+    'PASS: MCP stdout, skills, permissions, integrations, clock, weather privacy, tasks, layout, undo and restart.',
   )
 } finally {
   clearTimeout(watchdog)

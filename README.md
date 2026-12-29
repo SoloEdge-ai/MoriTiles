@@ -9,10 +9,12 @@ An AI-assisted personal workspace with local tasks, independent desktop cards an
 1. Run `MoriTiles-Setup.exe` under your Windows account. The current installer has no Windows Authenticode certificate. See [release notes](docs/release-notes.md) for details.
 2. Open MoriTiles. Start with a blank workspace or choose **Try sample layout**. Switch between English and Simplified Chinese from the sidebar. User content stays in the original language.
 3. Add projects and tasks. Planned dates and deadlines are independent. Today combines planned work, due tasks and overdue open items.
-4. Drag any unlocked card by its title. Use the three-dot menu to lock or hide it. Press **Ctrl+Alt+M** to bring cards forward. Press Esc to lower them. On Windows, closing the manager minimizes it to the tray. Use Quit to exit.
+4. Drag an unlocked card by its title. Drag an edge or corner to resize it. Release to save or press Esc to cancel. Use the three-dot menu to lock or hide it. Press **Ctrl+Alt+M** to bring cards forward. Press Esc to lower them. On Windows, closing the manager minimizes it to the tray. Use Quit to exit.
 5. Check Updates for manual, notify-only or install-on-exit updates. Close MCP client sessions before upgrading. Data stays in a separate local directory. Keep a separate backup before upgrading.
-
 6. Open **AI integrations** and choose a client and an access level. The default shares only the layout. Select **Read & write** for task planning. After connecting, try “What work is left in MoriTiles today?” See the [setup guide](docs/mcp.md) for details.
+7. Under **Desktop widgets**, add **Weather** or **Clock**. Each weather card starts blank. Choose a city, search by name or pick a recent result. Click the city to change it. Optional IP lookup asks for confirmation each time. The clock uses your computer's local time.
+
+Weather data comes from [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), with city search based on [GeoNames](https://www.geonames.org/). The free weather service is for non-commercial use. See [data and privacy](docs/architecture.md#weather-and-clock).
 
 The installer targets Windows 11 x64. Linux and macOS use the same application code and have package-build checks. Native installation and full desktop integration on those platforms remain experimental.
 

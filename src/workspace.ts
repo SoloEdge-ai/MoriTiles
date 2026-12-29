@@ -182,7 +182,7 @@ export class Workspace {
     }
     requireState(data.widgets.length < 100, 'The workspace is full')
     const used = resolve(data.widgets, displays).flatMap((c) => (c.target ? [c.target] : []))
-    const [w, h] = kind === 'today' ? [362, 408] : kind === 'clock' ? [304, 144] : [336, 304]
+    const [w, h] = { today: [362, 408], clock: [304, 144], weather: [336, 228], project: [336, 304] }[kind]
     const home = patch.placement ?? space(displays, used, w, h)
     requireState(home && fits(home, displays), 'No space available on the requested displays')
     requireState(

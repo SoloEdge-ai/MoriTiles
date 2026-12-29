@@ -22,6 +22,9 @@ import { monitors, synthetic, asPlacement } from './monitors'
 import { Updater, newer } from './update'
 import { root, testing } from './storage'
 import { connect } from './connection'
+import { WeatherApi, weatherRequest } from './weather'
+import { WeatherService } from './weather-service'
+import { edges, resized } from './resize'
 import type { ConnectionResult } from './integrations'
 
 const args = process.argv.slice(app.isPackaged ? 1 : 2)
@@ -52,11 +55,18 @@ const icon = join(__dirname, 'icon.png')
 let ws: Workspace
 let hub: BrowserWindow | undefined, tray: Tray | undefined
 const cards = new Map<string, BrowserWindow>()
+const resizeMessage = z.object({
+  phase: z.enum(['start', 'preview', 'commit', 'cancel']),
+  edge: z.enum(edges),
+  x: z.number().finite(),
+  y: z.number().finite(),
+})
 let quitting = false,
   raised = false,
   applying = false
 let last: Snapshot
 let updater: Updater
+let weather: WeatherService
 let manualInstall = false
 let toastShown = false
 const settingsFile = join(root, 'preferences.json')
@@ -151,8 +161,51 @@ function create(id?: string, bounds?: Rect) {
   })
   if (id) {
     let moving: ReturnType<typeof setTimeout> | undefined
+    let drag: (z.infer<typeof resizeMessage> & { version: number; topology: string }) | undefined
+    win.webContents.ipc.on('resize-widget', (event, raw) => {
+      if (quitting || event.senderFrame !== win.webContents.mainFrame || cards.get(id) !== win) return
+      const message = resizeMessage.safeParse(raw)
+      if (!message.success) return
+      const point = message.data
+      const card = last.widgets.find((w) => w.id === id)
+      const start = card?.target
+      const display = last.displays.find((d) => d.id === start?.displayId)
+      if (!start || !display || card?.locked) {
+        drag = undefined
+        return
+      }
+      if (point.phase === 'start') {
+        if (moving) clearTimeout(moving)
+        drag = { ...point, version: last.version, topology: last.topology }
+        return
+      }
+      if (!drag) return
+      if (
+        point.phase === 'cancel' ||
+        drag.edge !== point.edge ||
+        drag.version !== last.version ||
+        drag.topology !== last.topology
+      ) {
+        drag = undefined
+        sync(true)
+        return
+      }
+      const placement = resized(start, display.workArea, drag.edge, point.x - drag.x, point.y - drag.y)
+      if (point.phase === 'preview') {
+        win.setBounds(globalRect(placement, display))
+        return
+      }
+      const expectedVersion = drag.version
+      drag = undefined
+      try {
+        if (JSON.stringify(start) !== JSON.stringify(placement)) ws.widget({ id, placement, expectedVersion })
+      } catch {
+        // A concurrent edit wins. Restore its current bounds below.
+      }
+      sync(true)
+    })
     win.on('move', () => {
-      if (applying || testing || quitting) return
+      if (applying || testing || quitting || drag) return
       if (moving) clearTimeout(moving)
       const version = last.version
       moving = setTimeout(() => {
@@ -212,12 +265,20 @@ function sync(force = false) {
   if (!force && last && s.version === last.version && s.date === last.date && s.topology === last.topology)
     return
   if (s.topology !== last?.topology) ws.publishDisplays(s.displays)
+  if (!last || s.version !== last.version) {
+    try {
+      weather.retain(new Set(s.widgets.filter((w) => w.kind === 'weather').map((w) => w.id)))
+    } catch {
+      // The desktop remains usable even if the weather cache is read-only.
+    }
+  }
   last = s
   applying = true
   try {
     for (const [id, win] of cards)
       if (!s.widgets.some((w) => w.id === id && w.target)) {
         cards.delete(id)
+        weather.cancel(id)
         win.destroy()
       }
     for (const card of s.widgets) {
@@ -264,6 +325,18 @@ function report() {
 function desktop() {
   prefs = loadPrefs()
   updater = new Updater(root, version, prefs, notify)
+  weather = new WeatherService(
+    root,
+    new WeatherApi(
+      testing
+        ? async (url) => {
+            const host = new URL(String(url)).host
+            const fixtures = JSON.parse(readFileSync(join(root, 'weather-fixtures.json'), 'utf8'))
+            return Response.json(fixtures[host])
+          }
+        : fetch,
+    ),
+  )
   Menu.setApplicationMenu(null)
   if (!testing) {
     try {
@@ -276,6 +349,33 @@ function desktop() {
     }
     globalShortcut.register('CommandOrControl+Alt+M', () => summon())
   }
+  ipcMain.handle('weather', async (event, raw: unknown) => {
+    const entry = [...cards].find(([, win]) => win.webContents === event.sender)
+    if (
+      !entry ||
+      event.senderFrame !== event.sender.mainFrame ||
+      !last.widgets.some((w) => w.id === entry[0] && w.kind === 'weather')
+    )
+      throw Error('Weather card required')
+    const [id, win] = entry
+    const request = weatherRequest.parse(raw)
+    if (request.action === 'credit' && !testing) await shell.openExternal('https://open-meteo.com/')
+    return weather.run(id, request, prefs.language, async () => {
+      if (testing) return false
+      const choice = await dialog.showMessageBox(win, {
+        type: 'question',
+        message: tr('Estimate your city once?', '仅本次估算所在城市？'),
+        detail: tr(
+          'IPWHOIS (ipwho.is) will see your public IP address to estimate a city. A VPN or mobile network may give the wrong city. Choose a result to send approximate coordinates to Open-Meteo for weather updates. No background location checks.',
+          'IPWHOIS（ipwho.is）将通过你的公网 IP 估算城市。VPN、移动网络可能导致偏差。选中结果后，会把近似坐标发送给 Open-Meteo 获取天气。不会在后台重复定位。',
+        ),
+        buttons: [tr('Cancel', '取消'), tr('Locate once', '仅定位一次')],
+        defaultId: 0,
+        cancelId: 0,
+      })
+      return choice.response === 1
+    })
+  })
   ipcMain.handle('integrate', async (event, raw: unknown): Promise<ConnectionResult> => {
     if (
       testing ||
@@ -427,6 +527,36 @@ async function testRun() {
       const check = [hub, ...cards.values()]
       if (check.some((w) => w.webContents.isLoading())) continue
       const initial = ws.read()
+      const projectWindow = cards.get('a')!
+      const project = initial.widgets.find((c) => c.id === 'a')!
+      const startHeight = project.home.height
+      const resize = async (phase: 'start' | 'preview' | 'cancel' | 'commit') => {
+        const message = { phase, edge: 's', x: 0, y: phase === 'start' ? 0 : 80 }
+        await projectWindow.webContents.executeJavaScript(`window.mori.resize(${JSON.stringify(message)})`)
+        await pause()
+      }
+      if (
+        (await projectWindow.webContents.executeJavaScript(
+          "document.querySelectorAll('.resize-edge').length",
+        )) !== 8
+      )
+        throw Error('Missing resize handles')
+      await resize('start')
+      await resize('preview')
+      if (projectWindow.getBounds().height !== startHeight + 80 || ws.read().version !== initial.version)
+        throw Error('Resizing must preview without saving')
+      await resize('cancel')
+      if (projectWindow.getBounds().height !== startHeight) throw Error('Resize cancellation failed')
+      await resize('start')
+      await resize('commit')
+      const changed = ws.read()
+      if (
+        changed.version !== initial.version + 1 ||
+        changed.widgets.find((c) => c.id === 'a')?.home.height !== startHeight + 80
+      )
+        throw Error('Resize must commit once')
+      ws.undo({ undoId: changed.undoId, expectedVersion: changed.version })
+      sync(true)
       const switchTo = async (language: string) => {
         const label = language === 'en' ? 'Desktop widgets' : '桌面组件'
         await hub!.webContents.executeJavaScript(`(() => {
@@ -444,6 +574,41 @@ async function testRun() {
         throw Error('Language change was not applied')
       }
       await switchTo('zh-CN')
+      const weatherPage = cards.get('weather')!.webContents
+      const clockPage = cards.get('clock')!.webContents
+      if (
+        !(await clockPage.executeJavaScript(
+          "!!document.querySelector('.clockface .dial') && /[0-9]{2}:[0-9]{2}/.test(document.querySelector('.clockface strong').textContent)",
+        ))
+      )
+        throw Error('Missing clock')
+      await weatherPage.executeJavaScript("document.querySelector('.weather-empty button').click()")
+      await pause()
+      await weatherPage.executeJavaScript(`(() => {
+        const input=document.querySelector('.city-picker input')
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Test Harbor')
+        input.dispatchEvent(new Event('input',{bubbles:true}))
+      })()`)
+      await pause()
+      await weatherPage.executeJavaScript("document.querySelector('.city-picker form').requestSubmit()")
+      for (let attempt = 0; attempt < 20; attempt++) {
+        await pause()
+        if (await weatherPage.executeJavaScript("!!document.querySelector('.place')")) break
+      }
+      await weatherPage.executeJavaScript("document.querySelector('.place').click()")
+      for (let attempt = 0; attempt < 20; attempt++) {
+        await pause()
+        if (await weatherPage.executeJavaScript("document.body.innerText.includes('22°')")) break
+      }
+      if (
+        !(await weatherPage.executeJavaScript(
+          "document.body.innerText.includes('Test Harbor') && document.body.innerText.includes('22°')",
+        )) ||
+        !(await cards
+          .get('blank')!
+          .webContents.executeJavaScript("!!document.querySelector('.weather-empty')"))
+      )
+        throw Error('Weather search or independent selection failed')
       const integrations = async (access: 'layout' | 'workspace', label: string) => {
         const page = hub!.webContents
         await page.executeJavaScript("document.querySelector('[data-page=agents]').click()")
