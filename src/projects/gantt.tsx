@@ -39,7 +39,7 @@ export function Gantt({ groups, context, lang, folded, toggle }: Props) {
       .join(' · ')
     const edit = () => context.edit(item)
     return (
-      <div className={'gantt-row' + (item.done ? ' done' : '')} key={taskKey(item)}>
+      <div className={'gantt-row' + (item.status === 'done' ? ' done' : '')} key={taskKey(item)}>
         <div className="gantt-name">
           <Completion item={item} t={t} toggle={context.toggle} />
           <button title={item.text} onClick={edit}>
@@ -88,7 +88,7 @@ export function Gantt({ groups, context, lang, folded, toggle }: Props) {
                       'date-mark ' +
                       kind +
                       (both ? ' both' : '') +
-                      (!item.done && kind === 'due' && n < now ? ' overdue' : '')
+                      (item.status !== 'done' && kind === 'due' && n < now ? ' overdue' : '')
                     }
                     style={{ gridColumn: n - first + 1 }}
                     title={label}

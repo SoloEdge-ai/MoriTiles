@@ -7,6 +7,7 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  Notification,
   powerMonitor,
   screen,
   shell,
@@ -16,7 +17,8 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { z } from 'zod'
-import { globalRect } from './model'
+import { globalRect, referenceUrl } from './model'
+import { reminderAt } from './day/agenda'
 import type { Snapshot, Settings, View, Rect } from './model'
 import { Workspace } from './workspace'
 import { monitors, synthetic } from './monitors'
@@ -70,6 +72,7 @@ const settingsSchema = z
   .object({
     language: z.enum(['en', 'zh-CN']),
     mode: z.enum(['manual', 'notify', 'automatic']),
+    reminders: z.boolean().optional(),
     shortcut: z.string().regex(shortcutPattern),
   })
   .strict()
@@ -102,6 +105,10 @@ function openHub() {
     hub.show()
     hub.focus()
   }
+}
+function openToday() {
+  openHub()
+  hub?.webContents.send('today')
 }
 function summon(on = !raised) {
   raised = on
@@ -346,20 +353,17 @@ function desktop() {
       return 'failed'
     return connect(hub, raw, tr)
   })
-  ipcMain.handle(
-    'read',
-    (event): View => ({
-      editor: editorFor(event.sender),
-      snapshot: ws.read(),
-      raised,
-      shortcutActive,
-      settings: prefs,
-      release: version,
-      windows,
-      backups: ws.history(),
-      update: updater.status,
-    }),
-  )
+  ipcMain.handle('read', (event): View => ({
+    editor: editorFor(event.sender),
+    snapshot: ws.read(),
+    raised,
+    shortcutActive,
+    settings: prefs,
+    release: version,
+    windows,
+    backups: ws.history(),
+    update: updater.status,
+  }))
   ipcMain.handle('act', async (event, name: string, value: unknown) => {
     try {
       switch (name) {
@@ -378,6 +382,20 @@ function desktop() {
           break
         case 'task':
           ws.task(value)
+          break
+        case 'reference': {
+          const { url } = z.strictObject({ url: referenceUrl }).parse(value)
+          if (!testing) await shell.openExternal(url)
+          return
+        }
+        case 'today':
+          openToday()
+          return
+        case 'session':
+          ws.session(value)
+          break
+        case 'plan':
+          ws.plan(value)
           break
         case 'undo':
           ws.undo(value)
@@ -456,6 +474,23 @@ function desktop() {
       /* Retry after a transient database lock. */
     }
   }, 500)
+  let alerted = ''
+  const reminderTimer = setInterval(() => {
+    if (testing || !prefs.reminders || quitting || !Notification.isSupported()) return
+    const reminder = reminderAt(last, new Date())
+    if (!reminder || alerted === reminder.key) return
+    alerted = reminder.key
+    const n = new Notification({
+      title: 'MoriTiles',
+      body: reminder.end
+        ? tr('Time to wrap up this session', '本段时间已到')
+        : tr('Your next work session is starting', '下一段工作时间到了'),
+      silent: true,
+      icon,
+    })
+    n.on('click', openToday)
+    n.show()
+  }, 10000)
   const beat = setInterval(() => {
     try {
       report()
@@ -472,6 +507,7 @@ function desktop() {
   app.on('will-quit', () => {
     clearInterval(poll)
     clearInterval(beat)
+    clearInterval(reminderTimer)
     globalShortcut.unregisterAll()
     try {
       ws.disconnect()

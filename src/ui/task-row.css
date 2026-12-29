@@ -57,6 +57,17 @@
 .edit i ~ span {
   margin-left: 10px;
 }
+.edit span + span {
+  margin-left: 8px;
+}
+.edit .ongoing,
+.edit .waiting {
+  font-weight: 600;
+  color: var(--green);
+}
+.edit .waiting {
+  color: #526b75;
+}
 .task > small {
   font-size: 12px;
 }
@@ -66,4 +77,9 @@
 .feature b {
   font-weight: 600;
   font-size: 16px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }

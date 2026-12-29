@@ -165,11 +165,38 @@ try {
   }
   const before = await run('desktop_read')
   assert.equal(before.today.length, 2)
+  const key = { projectId: 'b', id: 'same' }
+  const note = {
+    ...key,
+    expectedVersion: before.version,
+    progress: {
+      eventId: 'report',
+      source: 'agent',
+      summary: 'Review ready',
+      url: 'https://example.org/report',
+    },
+  }
+  const report = await run('task_put', note)
+  assert.deepEqual(await run('task_put', note), report)
+  assert.ok(!JSON.stringify(await call(read, 'layout_read')).includes('Review ready'))
+  await run('desktop_undo', { expectedVersion: report.version, undoId: report.undoId })
+  const planInput = {
+    date,
+    order: [{ ...key, estimate: 25 }],
+    expectedVersion: (await run('desktop_read')).version,
+  }
+  const draft = await run('day_plan', planInput)
+  assert.equal(draft.committed, false)
+  const applied = await run('day_plan', { ...planInput, previewId: draft.previewId })
+  assert.equal(applied.committed, true)
+  assert.equal((await run('desktop_read')).plans[0].order[0].estimate, 25)
+  await run('desktop_undo', { expectedVersion: applied.version, undoId: applied.undoId })
+  assert.deepEqual((await run('desktop_read')).plans, [])
   assert.equal(before.displays.length, 2)
   assert.ok(!JSON.stringify(await call(read, 'layout_read')).includes('Review the new layout'))
   await until(async () => (await run('layout_read')).live)
-  await run('task_put', { projectId: 'a', id: 'same', done: true })
-  assert.equal((await run('desktop_read')).today.filter((t) => t.done).length, 1)
+  await run('task_put', { projectId: 'a', id: 'same', status: 'done' })
+  assert.equal((await run('desktop_read')).today.filter((t) => t.status === 'done').length, 1)
   const moves = [{ id: 'a', placement: { displayId: 'test-0', x: 430, y: 220, width: 350, height: 380 } }]
   const plan = await run('layout_apply', { moves })
   assert.equal(plan.committed, false)

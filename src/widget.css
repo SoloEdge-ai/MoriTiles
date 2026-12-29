@@ -148,9 +148,46 @@ progress::-webkit-progress-value {
 .next > small {
   font-size: 12px;
 }
+.card-footer,
+.fixed-event {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+}
+.card-footer {
+  border-top: 1px solid var(--rule);
+}
+.fixed-event {
+  padding: 3px 1px;
+  width: 100%;
+  justify-content: flex-start;
+  font-size: 13px;
+}
+.fixed-event span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.next > small {
+  flex-wrap: wrap;
+}
+.next time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.session-control {
+  font-size: 13px;
+  padding: 5px 8px;
+  background: var(--paper);
+  margin: 1px 0 6px;
+}
+.show-plan {
+  padding: 6px;
+}
 .addline {
   justify-content: flex-start;
-  border-top: 1px solid var(--rule);
+
   padding: 13px 0;
   flex: none;
   border-radius: 0;
@@ -188,4 +225,27 @@ progress::-webkit-progress-value {
 .add-widgets {
   flex-wrap: wrap;
   gap: 4px;
+}
+@media (max-height: 220px) {
+  .widget.today,
+  .widget.project {
+    padding: 5px 14px 0;
+  }
+  .widget:is(.project, .today) > header.drag {
+    margin-bottom: 2px;
+    height: 27px;
+  }
+  .widget:is(.project, .today) .ellipsis {
+    top: 4px;
+  }
+  .widget:is(.project, .today) h2 {
+    font-size: 16px;
+  }
+  .widget .card-footer button {
+    padding: 3px 5px;
+  }
+  .next {
+    padding: 4px 8px;
+    margin: 0;
+  }
 }

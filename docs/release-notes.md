@@ -1,7 +1,15 @@
+## Plan a day and resume work
+
+- Capture tasks in the inbox. Add context, acceptance criteria, a next action, a waiting reason and a progress history with optional links. Existing tasks and their previous undo state migrate on upgrade.
+- Pick unfinished work across projects, set estimates and preview a schedule around busy times. Lock sessions and see what does not fit. Confirm or undo the plan as a group.
+- Follow the current session on the Today card. End a session without completing the task. Optional system notifications contain no task names.
+- Agents with workspace access can preview and confirm plans, record handoffs and report progress. Restart connected clients after upgrading. The task API now uses one status field.
+- Calendar availability is entered manually or supplied by an authorized agent. Linked pull requests are recorded as references.
+
 ## Project views and compact card controls
 
 - Switch between collapsible project lists, a status board and a Gantt timeline. Filter by project or search across projects.
-- Create a project independently of desktop space. The workspace MCP connection supports `project_create` and the `started` field on tasks.
+- Create a project independently of desktop space. The workspace MCP connection supports `project_create`.
 - Use all four card actions and an explicit close button at the minimum supported size. Task editors open in separate windows when launched from a card.
 
 ## Card size on scaled displays

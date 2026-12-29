@@ -18,12 +18,21 @@ Weather data comes from [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](
 
 The installer targets Windows 11 x64. Linux and macOS use the same application code and have package-build checks. Native installation and full desktop integration on those platforms remain experimental.
 
+## Plan today
+
+Capture a title in the inbox from **Projects and tasks**, or add a task directly to **Today**. A task can have a description, acceptance criteria, next action, owner, follow-up date and progress entries with HTTPS references. Moving a task to Waiting keeps it out of the schedule. Mark a handoff ready for review when it needs your attention.
+
+1. Open **Today** and pick work to resume or add an action from another project. Order the selection and estimate the minutes remaining. Choose **List only** to save without a timetable.
+2. Choose **Preview schedule**. Enter your available hours and busy intervals. Check the proposed sessions, lock any fixed times, and review unscheduled effort. Confirm to apply the plan in one change.
+3. For an agent-assisted plan, copy the planning request from the preview and give it to an agent connected with workspace read/write access. The request contains task identifiers and time constraints. The agent can use authorized calendar availability and propose a new order through [MCP](docs/mcp.md). Review the proposal before it is committed. MoriTiles does not contact an AI provider itself.
+4. Add a **Today** card under **Desktop widgets**. Start a session during its slot. In the manager, end the session with an optional note for next time. Mark the task complete when the result is ready. Enable session notifications in Settings if desired.
+
 ## Projects and tasks
 
 Use **Projects & tasks** to search across projects or select one. Switching views keeps the current search and project selection. Creating a project here leaves **Show on desktop** off by default. Creating one from **Desktop widgets** selects it by default.
 
 - **List** groups tasks by project. Collapse individual projects or all of them. Each header shows progress for the entire project. Completed tasks have their own disclosure.
-- **Board** groups work by To do, In progress and Done. Drag a task between columns or use its status selector. Reopening a completed task restores its previous open state.
+- **Board** groups work by To do, In progress, Waiting and Done. Drag a task between columns or use its status selector. Reopening a completed task restores its previous open state.
 - **Gantt** shows 7, 14 or 28 days. A circle marks planned work and a diamond marks a deadline. A bar spans the two dates when they are in chronological order. A single date stays a single marker. Click an unscheduled task to set dates or an off-screen date to jump to it.
 
 Use the close button or Escape to dismiss card options. Opening the task editor from a card leaves the desktop layout unchanged.

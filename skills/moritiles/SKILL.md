@@ -14,7 +14,7 @@ Use the connected tools directly. No repository, workspace files or extra setup 
 
 Call `get_guide` with a topic for a worked procedure.
 
-- `project-management` for capturing work and avoiding duplicates
-- `daily-planning` for scheduling without changing deadlines
+- `project-management` for recording progress, evidence, owners and review handoffs
+- `daily-planning` for previewing an ordered schedule with day_plan and recording work_session transitions
 - `desktop-organization` for arranging widgets across displays
 - `workspace-review` for summarizing progress and overdue work

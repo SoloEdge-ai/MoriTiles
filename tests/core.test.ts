@@ -59,13 +59,13 @@ test('projects without cards, task status changes and undo share one revision hi
   assert.throws(() => db.createProject({ ...project, id: 'new' }), /Conflict/)
   assert.throws(() => db.createProject({ ...project, expectedVersion: undefined }), /already exists/)
   const key = { projectId: project.id, id: 'first' }
-  db.task({ ...key, text: 'Record decisions', started: true, planned: '2028-05-19' })
-  const change = other.task({ ...key, done: true })
-  assert.equal(db.read().tasks[0].started, true)
+  db.task({ ...key, text: 'Record decisions', status: 'doing', planned: '2028-05-19' })
+  const change = other.task({ ...key, status: 'done' })
+  assert.equal(db.read().tasks[0].resumeStatus, 'doing')
   db.undo({ undoId: change.undoId, expectedVersion: change.version })
-  assert.equal(other.read().tasks[0].done, false)
-  db.task({ ...key, started: false })
-  assert.equal(other.read().tasks[0].started, undefined)
+  assert.equal(other.read().tasks[0].status, 'doing')
+  db.task({ ...key, status: 'todo' })
+  assert.equal(other.read().tasks[0].status, 'todo')
   assert.equal(other.read().tasks[0].planned, '2028-05-19')
 })
 
@@ -152,9 +152,9 @@ test('task identity, explicit date clearing, overdue work and local midnight', (
   db.task({ projectId: 'a', id: '2', text: 'Overdue', due: '2026-09-15' })
   db.task({ projectId: 'a', id: '3', text: 'Tomorrow', due: '2026-09-17', dueTime: '19:30' })
   assert.equal(other.read().today.length, 3)
-  const result = db.task({ projectId: 'a', id: '1', done: true })
-  assert.deepEqual(db.task({ projectId: 'a', id: '1', done: true }), result)
-  assert.equal(other.read().today.filter((t) => t.done).length, 1)
+  const result = db.task({ projectId: 'a', id: '1', status: 'done' })
+  assert.deepEqual(db.task({ projectId: 'a', id: '1', status: 'done' }), result)
+  assert.equal(other.read().today.filter((t) => t.status === 'done').length, 1)
   midnight()
   assert.deepEqual(
     db.read().today.map((t) => t.text),
@@ -210,7 +210,7 @@ test('a verified SQLite backup contains committed data and rejects newer schema 
   const path = db.backup()
   const backup = new DatabaseSync(path, { readOnly: true })
   try {
-    assert.equal(backup.prepare('PRAGMA user_version').get()?.user_version, 1)
+    assert.equal(backup.prepare('PRAGMA user_version').get()?.user_version, 2)
     assert.match(String(backup.prepare('select state from workspace').get()?.state), /Important/)
   } finally {
     backup.close()

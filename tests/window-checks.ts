@@ -1,4 +1,5 @@
 import { checkCardControls, checkMenu, checkProjectViews } from './layout-checks'
+import { checkDay } from './day-checks'
 import { app, type BrowserWindow } from 'electron'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -78,6 +79,7 @@ export async function testRun(
       await switchTo('zh-CN')
       await checkCardControls(cards, ws)
       await checkProjectViews(hub)
+      await checkDay(hub)
       const weatherPage = cards.get('weather')!.webContents
       const clockPage = cards.get('clock')!.webContents
       if (
@@ -157,7 +159,7 @@ export async function testRun(
       if (!today) throw Error('Missing Today card')
       await today.webContents.executeJavaScript("document.querySelector('.feature .tick').click()")
       await pause()
-      if (!ws.read().today.every((t) => t.done)) throw Error('Completing a task on Today failed')
+      if (!ws.read().today.every((t) => t.status === 'done')) throw Error('Completing a task on Today failed')
       await pause()
       if (!(await cards.get('b')!.webContents.executeJavaScript("!!document.querySelector('.task.done')")))
         throw Error('The project did not reflect the change')

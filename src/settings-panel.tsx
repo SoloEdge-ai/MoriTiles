@@ -1,7 +1,7 @@
 import type { Action } from './actions'
 import { translator } from './ui/primitives'
 import { useState } from 'react'
-import { Globe2, Keyboard, RefreshCw, RotateCcw } from 'lucide-react'
+import { Bell, Globe2, Keyboard, RefreshCw, RotateCcw } from 'lucide-react'
 import type { View, Lang, Mode } from './model'
 import { defaultShortcut, shortcutFromKey } from './shortcuts'
 
@@ -43,6 +43,15 @@ export function SettingsPanel({ view, act }: Props) {
           <option value="en">English</option>
           <option value="zh-CN">简体中文</option>
         </select>
+      </label>
+      <label className="line">
+        <Bell size={19} />
+        <b className="wide">{t('Session notifications', '工作时段系统提醒')}</b>
+        <input
+          type="checkbox"
+          checked={settings.reminders ?? false}
+          onChange={(e) => void act('settings', { reminders: e.target.checked })}
+        />
       </label>
       <h3>{t('Keyboard shortcuts', '快捷键')}</h3>
       <div className="line shortcut-line">

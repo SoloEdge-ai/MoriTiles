@@ -117,14 +117,21 @@ main:has(.projects) > header h1 {
   justify-content: flex-start;
   gap: 10px;
 }
-.group-toggle strong {
-  font-size: 15px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.group-toggle .group-name {
+  min-width: 0;
   flex: 1;
   text-align: left;
 }
-.group-toggle span,
+.group-name strong,
+.group-name small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.group-name strong {
+  font-size: 15px;
+}
+.group-toggle span:not(.group-name),
 .gantt-group span {
   font-size: 12px;
   color: var(--muted);
@@ -171,7 +178,7 @@ main:has(.projects) > header h1 {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(178px, 1fr));
+  grid-template-columns: repeat(4, minmax(168px, 1fr));
   gap: 12px;
   overflow: auto;
   padding-bottom: 2px;
@@ -188,6 +195,10 @@ main:has(.projects) > header h1 {
 .lane[data-stage='doing'] {
   --lane-color: #b47836;
   background: #f6f0e2;
+}
+.lane[data-stage='waiting'] {
+  --lane-color: #627982;
+  background: #e9eff0;
 }
 .lane[data-stage='done'] {
   --lane-color: #448061;
@@ -263,13 +274,17 @@ main:has(.projects) > header h1 {
   overflow-wrap: anywhere;
   font-weight: 500;
 }
-.board-project {
+.board-project,
+.board-hint {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   margin-top: 8px;
   font-size: 12px;
+}
+.board-hint {
+  color: var(--green);
 }
 .board-meta {
   margin-top: 12px;
@@ -298,7 +313,7 @@ main:has(.projects) > header h1 {
   }
   .board {
     gap: 7px;
-    grid-template-columns: repeat(3, minmax(152px, 1fr));
+    grid-template-columns: repeat(4, minmax(152px, 1fr));
   }
   .lane {
     padding: 6px;

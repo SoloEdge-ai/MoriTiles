@@ -1,13 +1,16 @@
 import type { Project, Todo } from '../model'
+import { isActionable } from '../day/plan'
+export { taskKey } from '../day/plan'
 
-export const stages = ['todo', 'doing', 'done'] as const
-export type Stage = (typeof stages)[number]
-export const taskKey = (item: Todo) => JSON.stringify([item.projectId, item.id])
-export function stageOf(task: Todo): Stage {
-  return task.done ? 'done' : task.started ? 'doing' : 'todo'
-}
-export function stagePatch(stage: Stage) {
-  return stage === 'done' ? { done: true } : { done: false, started: stage === 'doing' }
+// Folded projects surface an action that the person can take before a pending handoff.
+export function projectNext(tasks: Todo[]) {
+  const actionable = tasks.filter(isActionable)
+  return (
+    actionable.find((task) => task.review) ??
+    actionable.find((task) => task.status === 'doing') ??
+    actionable[0] ??
+    tasks.find((task) => task.status !== 'done')
+  )
 }
 
 export type Group = { project: Project; tasks: Todo[]; total: number; complete: number }
@@ -21,10 +24,12 @@ export function groupTasks(projects: Project[], tasks: Todo[], scope: string, qu
     const group = groups.get(item.projectId)
     if (!group) continue
     group.total++
-    if (item.done) group.complete++
+    if (item.status === 'done') group.complete++
     if (
       !match ||
-      item.text.toLowerCase().includes(match) ||
+      [item.text, item.nextAction, item.waitingFor, item.description, item.acceptance].some((field) =>
+        field?.toLowerCase().includes(match),
+      ) ||
       group.project.title.toLowerCase().includes(match)
     )
       group.tasks.push(item)

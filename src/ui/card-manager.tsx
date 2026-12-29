@@ -13,7 +13,7 @@ import {
   Trash2,
   Monitor,
 } from 'lucide-react'
-import type { Resolved, View } from '../model'
+import { INBOX, type Resolved, type View } from '../model'
 import type { Action, WidgetPatch } from '../actions'
 import type { Translate } from './primitives'
 const uid = () => crypto.randomUUID()
@@ -30,7 +30,7 @@ type Props = { view: View; t: Translate; act: Action; widget: (fields: WidgetPat
 export function CardManager({ view, t, act, widget }: Props) {
   const { snapshot: s, settings, raised } = view
   const { name, clock, today, weather } = cardNames(t)
-  const empty = !s.widgets.length && !s.projects.length
+  const empty = !s.widgets.length && !s.tasks.length && s.projects.every((p) => p.id === INBOX)
   return (
     <>
       <div className="banner">

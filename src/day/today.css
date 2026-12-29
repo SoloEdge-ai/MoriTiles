@@ -1,0 +1,248 @@
+main:has(.day-planner) > header {
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.day-planner {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.day-planner section {
+  min-width: 0;
+}
+.day-planner input,
+.day-search {
+  font-size: 13px;
+  border: 1px solid #cdd9c8;
+  background: #fffefa;
+  padding: 6px 8px;
+  border-radius: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.day-planner .empty,
+.day-bar,
+.day-choice,
+.day-buttons,
+.day-pair,
+.day-search,
+.day-choice label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.day-bar,
+.day-buttons,
+.day-planner .empty {
+  flex-wrap: wrap;
+}
+.day-bar h3,
+.day-bar > input,
+.day-summary {
+  flex: 1 1 100px;
+}
+.day-bar h3,
+.day-summary {
+  white-space: nowrap;
+}
+.day-planner button {
+  font-size: 13px;
+}
+.day-buttons {
+  gap: 4px;
+}
+.day-tools {
+  position: sticky;
+  top: -4px;
+  z-index: 1;
+  padding: 6px 0 12px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+}
+.day-summary small {
+  margin-top: 2px;
+}
+.day-choice {
+  min-width: 0;
+  padding: 3px 0;
+}
+.day-choice + .day-choice,
+.day-project {
+  border-top: 1px solid var(--rule);
+}
+.day-choice .edit b {
+  white-space: nowrap;
+}
+.day-choice > .muted {
+  min-width: 20px;
+  text-align: center;
+}
+.day-choice small svg {
+  vertical-align: middle;
+}
+.day-choice label {
+  gap: 5px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.day-choice input {
+  width: 74px;
+}
+.day-choice button:not(.edit, .tick),
+.day-slot button:not(.edit, .tick) {
+  padding: 7px;
+}
+.day-choice [data-pick] {
+  background: var(--wash);
+}
+.day-choice [data-pick]:hover,
+.day-slot button[aria-pressed='true'] {
+  background: var(--green);
+  color: var(--paper);
+}
+.day-options > .day-bar {
+  margin-bottom: 6px;
+}
+.day-search {
+  color: var(--muted);
+  max-width: min(190px, 100%);
+}
+.day-search input {
+  border: none;
+  padding: 0;
+  color: var(--ink);
+}
+.day-search:focus-within {
+  outline: 2px solid #b58445;
+}
+.day-search input:focus {
+  outline: none;
+}
+.day-project summary {
+  font-size: 13px;
+  color: var(--green);
+  cursor: pointer;
+  padding: 0 0 10px;
+}
+.day-project details .day-choice {
+  padding-left: 16px;
+}
+.day-follow,
+.day-left,
+.day-hours,
+.day-current {
+  border-radius: 14px;
+  padding: 13px 16px;
+  background: #eff3e9;
+}
+.day-follow,
+.day-left {
+  background: #f8f0e2;
+}
+.day-follow h3,
+.day-left h3 {
+  color: #874d29;
+  font-size: 14px;
+}
+.day-pair {
+  gap: 4px;
+  min-width: 0;
+}
+.day-pair input {
+  max-width: calc(50% - 8px);
+}
+.day-hours > * + .day-bar,
+.day-hours .day-buttons {
+  margin-top: 8px;
+}
+.day-current {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  background: var(--wash);
+}
+.day-current .edit b {
+  font-size: 17px;
+}
+.day-current .day-buttons {
+  justify-content: flex-end;
+}
+.day-agenda {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.day-agenda:empty {
+  display: none;
+}
+.day-slot {
+  display: grid;
+  grid-template-columns: 99px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+.day-slot time {
+  font-size: 13px;
+  color: var(--green);
+}
+.day-slot > div,
+.day-slot > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px 5px 13px;
+  border-radius: 10px;
+  background: var(--wash);
+  min-width: 0;
+}
+.day-slot .edit {
+  padding: 5px 0;
+}
+.day-slot .edit b {
+  font-size: 14px;
+}
+.day-slot.active > div {
+  box-shadow: inset 3px 0 var(--green);
+}
+.day-slot.fixed > span,
+.day-slot.past > div {
+  background: #f2f1e9;
+  color: var(--muted);
+}
+.day-slot.fixed > span {
+  font-size: 13px;
+  padding-block: 9px;
+  overflow-wrap: anywhere;
+}
+@container (max-width:540px) {
+  .day-buttons {
+    gap: 2px;
+  }
+  .day-buttons button {
+    padding: 8px;
+    gap: 4px;
+  }
+  .day-choice {
+    gap: 5px;
+  }
+  .day-choice input {
+    width: 64px;
+  }
+  .day-choice.ordered > .muted {
+    min-width: 14px;
+  }
+  .day-slot {
+    grid-template-columns: 85px minmax(0, 1fr);
+  }
+  .day-slot time {
+    font-size: 12px;
+  }
+  .day-pair {
+    max-width: 100%;
+  }
+  .day-hours .day-bar > input {
+    flex-basis: 100%;
+  }
+}
