@@ -18,7 +18,19 @@ Weather data comes from [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](
 
 The installer targets Windows 11 x64. Linux and macOS use the same application code and have package-build checks. Native installation and full desktop integration on those platforms remain experimental.
 
+## Projects and tasks
+
+Use **Projects & tasks** to search across projects or select one. Switching views keeps the current search and project selection. Creating a project here leaves **Show on desktop** off by default. Creating one from **Desktop widgets** selects it by default.
+
+- **List** groups tasks by project. Collapse individual projects or all of them. Each header shows progress for the entire project. Completed tasks have their own disclosure.
+- **Board** groups work by To do, In progress and Done. Drag a task between columns or use its status selector. Reopening a completed task restores its previous open state.
+- **Gantt** shows 7, 14 or 28 days. A circle marks planned work and a diamond marks a deadline. A bar spans the two dates when they are in chronological order. A single date stays a single marker. Click an unscheduled task to set dates or an off-screen date to jump to it.
+
+Use the close button or Escape to dismiss card options. Opening the task editor from a card leaves the desktop layout unchanged.
+
 ## Develop
+
+See the [design and engineering guide](docs/design.md) before extending the interface or its data model.
 
 Use Node.js 24 LTS and npm.
 

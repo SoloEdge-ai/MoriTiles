@@ -1,3 +1,9 @@
+## Project views and compact card controls
+
+- Switch between collapsible project lists, a status board and a Gantt timeline. Filter by project or search across projects.
+- Create a project independently of desktop space. The workspace MCP connection supports `project_create` and the `started` field on tasks.
+- Use all four card actions and an explicit close button at the minimum supported size. Task editors open in separate windows when launched from a card.
+
 ## Card size on scaled displays
 
 - Keep the saved card size when moving a card or restarting the app on a display with fractional scaling.

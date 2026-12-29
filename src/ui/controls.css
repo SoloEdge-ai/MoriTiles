@@ -1,0 +1,173 @@
+.close-control {
+  -webkit-app-region: no-drag;
+  padding: 0;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--wash);
+}
+.switcher {
+  display: flex;
+  gap: 3px;
+  background: #edf0e6;
+  border-radius: 11px;
+  padding: 3px;
+}
+.switcher button {
+  font-size: 13px;
+  padding: 7px 11px;
+  border-radius: 8px;
+}
+.switcher [aria-pressed='true'] {
+  color: var(--ink);
+  box-shadow: 0 1px 4px #20322124;
+  background: var(--paper);
+  font-weight: 600;
+}
+.veil {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  color: var(--ink);
+  border: none;
+  background: #16362b55;
+  backdrop-filter: blur(3px);
+  padding: 12px;
+  overflow: hidden;
+  -webkit-app-region: no-drag;
+}
+.veil[open] {
+  display: grid;
+  place-items: center;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.veil::backdrop {
+  background: transparent;
+}
+.options-layer {
+  inset: 7px;
+  padding: 8px;
+  border-radius: 20px;
+}
+.popover {
+  place-self: start end;
+  background: var(--paper);
+  padding: 10px;
+  box-shadow: 0 4px 18px #122f3224;
+  width: min(100%, 264px);
+  border-radius: 15px;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.popover > header {
+  margin: 0;
+  padding-left: 8px;
+  gap: 8px;
+  flex: none;
+}
+.popover h3 {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+}
+.option-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  overflow: auto;
+  padding: 2px;
+}
+.option-actions button {
+  font-size: 14px;
+  background: #eff2e8;
+  justify-content: flex-start;
+  min-height: 38px;
+  padding: 5px 9px;
+}
+.option-actions button:hover {
+  background: #dce8d3;
+}
+@media (max-height: 180px) {
+  .options-layer {
+    padding: 0;
+    background: var(--paper);
+  }
+  .popover {
+    width: min(100%, 390px);
+    place-self: center;
+    gap: 2px;
+    padding: 5px 10px;
+    box-shadow: none;
+  }
+  .popover > header {
+    height: 30px;
+  }
+  .popover .close-control {
+    width: 30px;
+    height: 30px;
+  }
+  .option-actions button {
+    min-height: 32px;
+    font-size: 13px;
+    padding: 4px 7px;
+  }
+}
+@media (max-width: 290px) {
+  .option-actions button {
+    font-size: 13px;
+    padding-inline: 6px;
+    gap: 5px;
+  }
+}
+@media (max-height: 155px) {
+  .widget:is(.today, .project) {
+    padding: 5px 12px 0;
+  }
+  .widget > header.drag {
+    margin: 0;
+    height: 29px;
+  }
+  .widget > header.drag h2 {
+    font-size: 16px;
+  }
+  .widget > .ellipsis {
+    top: 4px;
+  }
+  .widget > progress {
+    margin: 1px 0 3px;
+    height: 3px;
+  }
+  .widget > .addline {
+    padding: 5px 0;
+  }
+  .widget .next {
+    margin: 0;
+    padding: 0 6px;
+  }
+  .next > small {
+    display: none;
+  }
+  .widget .task {
+    min-height: 34px;
+  }
+  .widget .edit {
+    padding: 3px 0;
+  }
+  .widget .edit b {
+    font-size: 13px;
+  }
+}
+.widget:has(dialog[open], .city-picker) :is(.resize-edge, .ellipsis) {
+  display: none;
+}
+.widget:has(dialog[open]) .drag {
+  -webkit-app-region: no-drag;
+}

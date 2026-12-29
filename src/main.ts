@@ -1,3 +1,4 @@
+import { editorFor, openEditor } from './editor-window'
 import {
   app,
   BrowserWindow,
@@ -11,11 +12,11 @@ import {
   shell,
   Tray,
 } from 'electron'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { z } from 'zod'
-import { globalRect, moved } from './model'
+import { globalRect } from './model'
 import type { Snapshot, Settings, View, Rect } from './model'
 import { Workspace } from './workspace'
 import { monitors, synthetic } from './monitors'
@@ -24,7 +25,7 @@ import { root, testing } from './storage'
 import { connect } from './connection'
 import { WeatherApi, weatherRequest } from './weather'
 import { WeatherService } from './weather-service'
-import { edges, resized } from './resize'
+import { bindGeometry } from './card-geometry'
 import { bindShortcut, defaultShortcut, shortcutPattern } from './shortcuts'
 import type { ConnectionResult } from './integrations'
 
@@ -56,12 +57,6 @@ const icon = join(__dirname, 'icon.png')
 let ws: Workspace
 let hub: BrowserWindow | undefined, tray: Tray | undefined
 const cards = new Map<string, BrowserWindow>()
-const resizeMessage = z.object({
-  phase: z.enum(['start', 'preview', 'commit', 'cancel']),
-  edge: z.enum(edges),
-  x: z.number().finite(),
-  y: z.number().finite(),
-})
 let quitting = false,
   raised = false,
   applying = false
@@ -115,7 +110,11 @@ function summon(on = !raised) {
     if (raised) win.moveTop()
   }
   if (!testing) {
-    if (raised) globalShortcut.register('Escape', () => summon(false))
+    if (raised)
+      globalShortcut.register('Escape', () => {
+        BrowserWindow.getFocusedWindow()?.webContents.send('dismiss')
+        summon(false)
+      })
     else globalShortcut.unregister('Escape')
   }
   if (!cards.size) openHub()
@@ -181,73 +180,11 @@ function create(id?: string, bounds?: Rect) {
     if (!testing && !win.isDestroyed()) id ? win.showInactive() : win.show()
   })
   if (id) {
-    let moving: ReturnType<typeof setTimeout> | undefined
-    let drag: (z.infer<typeof resizeMessage> & { version: number; topology: string }) | undefined
-    win.webContents.ipc.on('resize-widget', (event, raw) => {
-      if (quitting || event.senderFrame !== win.webContents.mainFrame || cards.get(id) !== win) return
-      const message = resizeMessage.safeParse(raw)
-      if (!message.success) return
-      const point = message.data
-      const card = last.widgets.find((w) => w.id === id)
-      const start = card?.target
-      const display = last.displays.find((d) => d.id === start?.displayId)
-      if (!start || !display || card?.locked) {
-        drag = undefined
-        return
-      }
-      if (point.phase === 'start') {
-        if (moving) clearTimeout(moving)
-        drag = { ...point, version: last.version, topology: last.topology }
-        return
-      }
-      if (!drag) return
-      if (
-        point.phase === 'cancel' ||
-        drag.edge !== point.edge ||
-        drag.version !== last.version ||
-        drag.topology !== last.topology
-      ) {
-        drag = undefined
-        sync(true)
-        return
-      }
-      const placement = resized(start, display.workArea, drag.edge, point.x - drag.x, point.y - drag.y)
-      if (point.phase === 'preview') {
-        win.setBounds(globalRect(placement, display))
-        return
-      }
-      const expectedVersion = drag.version
-      drag = undefined
-      try {
-        if (JSON.stringify(start) !== JSON.stringify(placement)) ws.widget({ id, placement, expectedVersion })
-      } catch {
-        // A concurrent edit wins. Restore its current bounds below.
-      }
-      sync(true)
-    })
-    win.on('move', () => {
-      if (applying || testing || quitting || drag) return
-      if (moving) clearTimeout(moving)
-      const version = last.version
-      moving = setTimeout(() => {
-        if (win.isDestroyed() || quitting) return
-        const r = win.getBounds(),
-          d = last.displays.find((x) => x.id === String(screen.getDisplayMatching(r).id))
-        const card = last.widgets.find((c) => c.id === id)
-        if (d && card?.target && !card.locked) {
-          const p = moved(card.target, r, d)
-          if (p !== card.target) {
-            try {
-              ws.widget({ id, placement: p, expectedVersion: version })
-            } catch {
-              /* Reapply current state after a concurrent edit. */
-            }
-          } else if (r.x === d.workArea.x + p.x && r.y === d.workArea.y + p.y) {
-            return
-          }
-        }
-        sync(true)
-      }, 280)
+    bindGeometry(win, id, {
+      active: () => !quitting && !applying && cards.get(id) === win,
+      snapshot: () => last,
+      reconcile: () => sync(true),
+      commit: (patch) => ws.widget(patch),
     })
     win.on('close', (e) => {
       if (!quitting && cards.has(id)) {
@@ -411,7 +348,8 @@ function desktop() {
   })
   ipcMain.handle(
     'read',
-    (): View => ({
+    (event): View => ({
+      editor: editorFor(event.sender),
       snapshot: ws.read(),
       raised,
       shortcutActive,
@@ -422,9 +360,19 @@ function desktop() {
       update: updater.status,
     }),
   )
-  ipcMain.handle('act', async (_, name: string, value: unknown) => {
+  ipcMain.handle('act', async (event, name: string, value: unknown) => {
     try {
       switch (name) {
+        case 'edit': {
+          const owner = BrowserWindow.fromWebContents(event.sender)
+          if (!owner || event.senderFrame !== event.sender.mainFrame || ![...cards.values()].includes(owner))
+            throw Error('Card required')
+          openEditor(owner, value)
+          return
+        }
+        case 'project':
+          ws.createProject(value)
+          break
         case 'widget':
           ws.widget(value)
           break
@@ -550,160 +498,9 @@ function desktop() {
     check()
     setInterval(check, 86400000)
   }
-  if (testing) void testRun()
-}
-// Runs only with a temporary test profile. No tray, visible windows or real displays.
-async function testRun() {
-  const deadline = Date.now() + 45000
-  const pause = () => new Promise((done) => setTimeout(done, 180))
-  try {
-    while (Date.now() < deadline) {
-      await pause()
-      if (!hub || hub.webContents.isLoading()) continue
-      const ready = await hub.webContents.executeJavaScript("!!document.querySelector('main')")
-      if (!ready) continue
-      if (!existsSync(join(root, 'ready'))) writeFileSync(join(root, 'ready'), 'ok')
-      if (!existsSync(join(root, 'capture'))) continue
-      const check = [hub, ...cards.values()]
-      if (check.some((w) => w.webContents.isLoading())) continue
-      const initial = ws.read()
-      const projectWindow = cards.get('a')!
-      const project = initial.widgets.find((c) => c.id === 'a')!
-      const startHeight = project.home.height
-      const resize = async (phase: 'start' | 'preview' | 'cancel' | 'commit') => {
-        const message = { phase, edge: 's', x: 0, y: phase === 'start' ? 0 : 80 }
-        await projectWindow.webContents.executeJavaScript(`window.mori.resize(${JSON.stringify(message)})`)
-        await pause()
-      }
-      if (
-        (await projectWindow.webContents.executeJavaScript(
-          "document.querySelectorAll('.resize-edge').length",
-        )) !== 8
-      )
-        throw Error('Missing resize handles')
-      await resize('start')
-      await resize('preview')
-      if (projectWindow.getBounds().height !== startHeight + 80 || ws.read().version !== initial.version)
-        throw Error('Resizing must preview without saving')
-      await resize('cancel')
-      if (projectWindow.getBounds().height !== startHeight) throw Error('Resize cancellation failed')
-      await resize('start')
-      await resize('commit')
-      const changed = ws.read()
-      if (
-        changed.version !== initial.version + 1 ||
-        changed.widgets.find((c) => c.id === 'a')?.home.height !== startHeight + 80
-      )
-        throw Error('Resize must commit once')
-      ws.undo({ undoId: changed.undoId, expectedVersion: changed.version })
-      sync(true)
-      const switchTo = async (language: string) => {
-        const label = language === 'en' ? 'Desktop widgets' : '桌面组件'
-        await hub!.webContents.executeJavaScript("document.querySelector('[data-page=settings]').click()")
-        await pause()
-        await hub!.webContents.executeJavaScript(`(() => {
-          const picker=document.querySelector('[data-language]');
-          if (!document.querySelector('[data-shortcut]')) throw Error('Missing shortcut setting')
-          picker.value=${JSON.stringify(language)};
-          picker.dispatchEvent(new Event('change',{bubbles:true}));
-        })()`)
-        await pause()
-        await hub!.webContents.executeJavaScript("document.querySelector('[data-page=cards]').click()")
-        for (let attempt = 0; attempt < 15; attempt++) {
-          await pause()
-          if (
-            (await hub!.webContents.executeJavaScript('document.querySelector("h1").textContent')) === label
-          )
-            return
-        }
-        throw Error('Language change was not applied')
-      }
-      await switchTo('zh-CN')
-      const weatherPage = cards.get('weather')!.webContents
-      const clockPage = cards.get('clock')!.webContents
-      if (
-        !(await clockPage.executeJavaScript(
-          "!!document.querySelector('.clockface .dial') && /[0-9]{2}:[0-9]{2}/.test(document.querySelector('.clockface strong').textContent)",
-        ))
-      )
-        throw Error('Missing clock')
-      await weatherPage.executeJavaScript("document.querySelector('.weather-empty button').click()")
-      await pause()
-      await weatherPage.executeJavaScript(`(() => {
-        const input=document.querySelector('.city-picker input')
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Test Harbor')
-        input.dispatchEvent(new Event('input',{bubbles:true}))
-      })()`)
-      await pause()
-      await weatherPage.executeJavaScript("document.querySelector('.city-picker form').requestSubmit()")
-      for (let attempt = 0; attempt < 20; attempt++) {
-        await pause()
-        if (await weatherPage.executeJavaScript("!!document.querySelector('.place')")) break
-      }
-      await weatherPage.executeJavaScript("document.querySelector('.place').click()")
-      for (let attempt = 0; attempt < 20; attempt++) {
-        await pause()
-        if (await weatherPage.executeJavaScript("document.body.innerText.includes('22°')")) break
-      }
-      if (
-        !(await weatherPage.executeJavaScript(
-          "document.body.innerText.includes('Test Harbor') && document.body.innerText.includes('22°')",
-        )) ||
-        !(await cards
-          .get('blank')!
-          .webContents.executeJavaScript("!!document.querySelector('.weather-empty')"))
-      )
-        throw Error('Weather search or independent selection failed')
-      const integrations = async (access: 'layout' | 'workspace', label: string) => {
-        const page = hub!.webContents
-        await page.executeJavaScript("document.querySelector('[data-page=agents]').click()")
-        await pause()
-        if (access === 'workspace') {
-          await page.executeJavaScript("document.querySelector('[data-access=workspace]').click()")
-          await pause()
-        }
-        const ok = await page.executeJavaScript(`(() => {
-          const section = document.querySelector('.integrations')
-          return section.querySelectorAll('.client').length === 5 &&
-            section.querySelector('[aria-pressed=true]').dataset.access === '${access}' &&
-            section.innerText.includes('${label}') && section.scrollWidth <= section.clientWidth
-        })()`)
-        if (!ok) throw Error('Invalid AI integrations view')
-        await page.executeJavaScript(
-          'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))',
-        )
-        await pause()
-        writeFileSync(join(root, 'agents-' + access + '.png'), (await page.capturePage()).toPNG())
-        await page.executeJavaScript("document.querySelector('[data-page=cards]').click()")
-        await pause()
-      }
-      await integrations('layout', '仅读取布局')
-      await switchTo('en')
-      await integrations('workspace', 'Read & write')
-      if (JSON.stringify(ws.read().tasks) !== JSON.stringify(initial.tasks))
-        throw Error('Switching languages changed tasks')
-      for (let i = 0; i < check.length; i++) {
-        const page = check[i].webContents
-        if (!(await page.executeJavaScript('document.body.innerText.trim().length > 0')))
-          throw Error('Empty window')
-        const image = (await page.capturePage()).toPNG()
-        writeFileSync(join(root, 'window-' + i + '.png'), image)
-      }
-      const today = cards.get('today')
-      if (!today) throw Error('Missing Today card')
-      await today.webContents.executeJavaScript("document.querySelector('.feature .tick').click()")
-      await pause()
-      if (!ws.read().today.every((t) => t.done)) throw Error('Completing a task on Today failed')
-      await pause()
-      if (!(await cards.get('b')!.webContents.executeJavaScript("!!document.querySelector('.task.done')")))
-        throw Error('The project did not reflect the change')
-      app.quit()
-      return
-    }
-    throw Error('UI smoke test timed out')
-  } catch (e) {
-    console.error(e)
-    app.exit(1)
+  if (testing && hub) {
+    const manager = hub
+    void import('../tests/window-checks').then(({ testRun }) => testRun(manager, cards, ws, sync))
   }
 }
 async function boot() {

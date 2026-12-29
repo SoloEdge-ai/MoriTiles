@@ -1,0 +1,200 @@
+.gantt {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.time-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.time-controls button {
+  font-size: 13px;
+  padding: 6px;
+}
+.time-controls strong {
+  font-size: 13px;
+  margin: 0 auto 0 8px;
+  white-space: nowrap;
+}
+.time-controls select {
+  min-height: 30px;
+  padding-block: 4px;
+}
+.gantt-scroll {
+  --task-width: 184px;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 12px;
+  border: 1px solid var(--rule);
+  scrollbar-gutter: stable;
+}
+.gantt-scroll::-webkit-scrollbar {
+  height: 9px;
+}
+.gantt-row {
+  display: grid;
+  grid-template-columns: var(--task-width) minmax(0, 1fr);
+  border-bottom: 1px solid var(--rule);
+  min-height: 39px;
+}
+.gantt-name {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--paper);
+  padding: 4px 10px;
+  border-right: 1px solid var(--rule);
+}
+.gantt-name button:not(.tick) {
+  min-width: 0;
+  padding: 4px 0;
+  display: block;
+  text-align: left;
+  color: var(--ink);
+}
+.gantt-name b,
+.gantt-group b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 500;
+}
+.gantt-group {
+  display: flex;
+  position: sticky;
+  left: 0;
+  justify-content: flex-start;
+  background: var(--group);
+  padding: 8px 10px;
+  width: 100%;
+  border-radius: 0;
+}
+.gantt-group:hover {
+  background: #e3ebdb;
+}
+.gantt-group b {
+  max-width: 250px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.gantt-track {
+  display: grid;
+  grid-template-rows: 1fr;
+  align-items: center;
+}
+.gantt-track > * {
+  grid-row: 1;
+}
+.gantt-track > span,
+.gantt-track time {
+  align-self: stretch;
+  border-right: 1px solid #eaece3;
+}
+.date-header {
+  position: sticky;
+  top: 0;
+  background: #f6f7ee;
+  z-index: 2;
+}
+.date-header .gantt-name {
+  font-size: 12px;
+  color: var(--muted);
+  background: #f6f7ee;
+}
+.date-header i {
+  width: 9px;
+  height: 9px;
+  background: var(--accent);
+}
+.date-header i + i {
+  margin-left: 10px;
+  transform: rotate(45deg);
+  border-radius: 2px;
+  background: #a2692e;
+}
+.date-header time {
+  font-size: 11px;
+  font-weight: 500;
+  text-align: center;
+  padding-block: 5px;
+  color: var(--muted);
+}
+.date-header time b {
+  display: block;
+  color: var(--green);
+  font-size: 13px;
+}
+.gantt-track .current-day {
+  background: #edf4e7;
+}
+.date-header .current-day {
+  background: #dcecd2;
+}
+.gantt-track button {
+  padding: 0;
+}
+.gantt-track .period {
+  height: 12px;
+  margin: 0 14px;
+  background: #bbd2af;
+}
+.gantt-track .period:hover {
+  background: #9ab98b;
+}
+.gantt-track .date-mark {
+  width: 26px;
+  height: 28px;
+  justify-self: center;
+  z-index: 0;
+}
+.date-mark::before {
+  content: '';
+  width: 11px;
+  height: 11px;
+  background: var(--accent);
+  border-radius: 50%;
+}
+.date-mark.due::before {
+  background: #a2692e;
+  transform: rotate(45deg);
+  border-radius: 2px;
+}
+.date-mark.both::before {
+  box-shadow: 0 0 0 3px #b2c9a8;
+}
+.date-mark.overdue::before {
+  background: #aa4429;
+}
+.gantt-row.done .period,
+.gantt-row.done .date-mark {
+  opacity: 0.55;
+}
+.gantt-track .unscheduled,
+.gantt-track .locate-date {
+  grid-column: 1 / -1;
+  justify-self: start;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 4px 8px;
+  gap: 4px;
+}
+.gantt-track .later {
+  justify-self: end;
+}
+
+.gantt-track .unscheduled,
+.gantt-track .locate-date {
+  position: sticky;
+  left: var(--task-width);
+  right: 2px;
+}

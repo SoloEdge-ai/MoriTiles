@@ -50,6 +50,25 @@ function fixture(t: import('node:test').TestContext) {
   return { db, other, screens, midnight: () => (day = new Date(2026, 8, 17)) }
 }
 
+test('projects without cards, task status changes and undo share one revision history', (t) => {
+  const { db, other } = fixture(t)
+  const initial = db.read()
+  const project = { id: 'notes', title: 'Notes', expectedVersion: initial.version }
+  db.createProject(project)
+  assert.equal(other.read().widgets.length, initial.widgets.length)
+  assert.throws(() => db.createProject({ ...project, id: 'new' }), /Conflict/)
+  assert.throws(() => db.createProject({ ...project, expectedVersion: undefined }), /already exists/)
+  const key = { projectId: project.id, id: 'first' }
+  db.task({ ...key, text: 'Record decisions', started: true, planned: '2028-05-19' })
+  const change = other.task({ ...key, done: true })
+  assert.equal(db.read().tasks[0].started, true)
+  db.undo({ undoId: change.undoId, expectedVersion: change.version })
+  assert.equal(other.read().tasks[0].done, false)
+  db.task({ ...key, started: false })
+  assert.equal(other.read().tasks[0].started, undefined)
+  assert.equal(other.read().tasks[0].planned, '2028-05-19')
+})
+
 test('native move notifications never import rounded dimensions at fractional scale', (t) => {
   const { screens } = fixture(t)
   const display = screens[1]

@@ -3,6 +3,12 @@ import { z } from 'zod'
 export const id = z.string().trim().min(1).max(100)
 export const title = z.string().trim().min(1).max(100)
 export const version = z.number().int().nonnegative()
+export const projectSchema = z.object({ id, title, expectedVersion: version.optional() }).strict()
+export const editorSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('project'), pin: z.boolean() }).strict(),
+  z.object({ type: z.literal('task'), projectId: id.optional(), taskId: id.optional() }).strict(),
+])
+export type EditorTarget = z.infer<typeof editorSchema>
 export const placement = z
   .object({
     displayId: id,
@@ -34,6 +40,7 @@ export const taskFields = {
     .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
     .nullish(),
   done: z.boolean().optional(),
+  started: z.boolean().optional(),
   expectedVersion: version.optional(),
 }
 export const layoutFields = {
@@ -65,6 +72,7 @@ export type Todo = {
   projectId: string
   text: string
   done: boolean
+  started?: boolean
   planned: string | null
   due: string | null
   dueTime: string | null
@@ -105,6 +113,7 @@ export type Update = {
   version?: string
 }
 export type View = {
+  editor?: EditorTarget
   shortcutActive: boolean
   raised: boolean
   snapshot: Snapshot

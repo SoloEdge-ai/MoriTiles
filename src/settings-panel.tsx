@@ -1,13 +1,15 @@
+import type { Action } from './actions'
+import { translator } from './ui/primitives'
 import { useState } from 'react'
 import { Globe2, Keyboard, RefreshCw, RotateCcw } from 'lucide-react'
 import type { View, Lang, Mode } from './model'
 import { defaultShortcut, shortcutFromKey } from './shortcuts'
 
-type Props = { view: View; act: (key: string, data?: unknown) => Promise<boolean> }
+type Props = { view: View; act: Action }
 
 export function SettingsPanel({ view, act }: Props) {
   const { settings, update, windows, release, shortcutActive } = view
-  const t = (en: string, cn: string) => (settings.language === 'zh-CN' ? cn : en)
+  const t = translator(settings.language)
   const [listening, listen] = useState(false)
   const [invalid, warn] = useState(false)
   const mac = navigator.platform.startsWith('Mac')
