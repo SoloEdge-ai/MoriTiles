@@ -1,4 +1,6 @@
-## Weather and clock
+## Resizable cards, weather and clock
+
+- Drag any edge or corner of an unlocked card to resize it. Press Esc to cancel. Releasing saves one undoable change.
 
 - Add a weather card from Desktop widgets. Choose a city by name, reuse a recent city or approve an optional one-time IP estimate. Compare multiple cities with independent cards.
 - See current conditions, high and low, apparent temperature and humidity. Last known readings stay available offline. [Open-Meteo](https://open-meteo.com/) supplies weather data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The free endpoint is for non-commercial use.

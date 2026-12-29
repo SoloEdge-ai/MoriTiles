@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { Workspace } from '../src/workspace'
 import type { Monitor } from '../src/model'
+import { resized, edges } from '../src/resize'
 import { newer, checked } from '../src/update'
 
 function fixture(t: import('node:test').TestContext) {
@@ -48,6 +49,37 @@ function fixture(t: import('node:test').TestContext) {
   })
   return { db, other, screens, midnight: () => (day = new Date(2026, 8, 17)) }
 }
+
+test('resize handles anchor the opposite edges and stay in the current display work area', () => {
+  const start = { displayId: 'second', x: 72, y: 50, width: 401, height: 481 }
+  const area = { x: -1200, y: -50, width: 1200, height: 900 }
+  assert.deepEqual(resized(start, area, 'se', 80, 120), { ...start, width: 481, height: 601 })
+  assert.deepEqual(resized(start, area, 'nw', -100, -100), { ...start, x: 0, y: 0, width: 473, height: 531 })
+  assert.deepEqual(resized(start, area, 'w', 999, 0), { ...start, width: 260, x: 213 })
+  assert.deepEqual(resized(start, area, 'n', 0, 999), { ...start, height: 130, y: 401 })
+  for (const edge of edges)
+    for (const delta of [-2000, 0, 40.2, 2000]) {
+      const p = resized(start, area, edge, delta, delta)
+      assert.ok(p.width >= 260 && p.height >= 130 && p.x >= 0 && p.y >= 0)
+      assert.ok(p.x + p.width <= area.width && p.y + p.height <= area.height)
+      assert.equal(p.displayId, start.displayId)
+      if (edge.includes('w')) assert.equal(p.x + p.width, 473)
+      if (edge.includes('n')) assert.equal(p.y + p.height, 531)
+    }
+})
+
+test('one resize is undoable and locked cards reject size changes', (t) => {
+  const { db, screens } = fixture(t)
+  const before = db.read()
+  const target = before.widgets[0].target!
+  const placement = resized(target, screens[0].workArea, 's', 0, 150)
+  const result = db.widget({ id: 'a', placement, expectedVersion: before.version })
+  assert.equal(db.read().widgets[0].home.height, target.height + 150)
+  db.undo({ undoId: result.undoId, expectedVersion: result.version })
+  assert.deepEqual(db.read().widgets[0].home, target)
+  db.widget({ id: 'a', locked: true })
+  assert.throws(() => db.widget({ id: 'a', placement }), /Unlock/)
+})
 
 test('display snapshots survive desktop exit without editing user state or undo', (t) => {
   const { db, screens } = fixture(t)

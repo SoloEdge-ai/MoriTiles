@@ -36,6 +36,8 @@ import type { View, Todo, Resolved, Lang } from './model'
 import type { WeatherRequest, WeatherState } from './weather'
 import { WeatherCard } from './weather-card'
 import { ClockCard } from './clock-card'
+import { ResizeHandles } from './resize-handles'
+import type { ResizeMessage } from './resize'
 import type { Integration, ConnectionResult } from './integrations'
 import { Integrations } from './integrations-view'
 import './ui.css'
@@ -45,6 +47,7 @@ declare global {
     mori: {
       read: () => Promise<View>
       weather: (request: WeatherRequest) => Promise<WeatherState>
+      resize: (request: ResizeMessage) => void
       integrate: (request: Integration) => Promise<ConnectionResult>
       act: (key: string, data?: unknown) => Promise<string | undefined>
       listen: (fn: () => void) => () => void
@@ -327,6 +330,7 @@ function App() {
         <button aria-label="Options" className="ellipsis" onClick={() => menu(!options)}>
           <Ellipsis />
         </button>
+        {!c.locked && !options && !modal && <ResizeHandles label={t('Drag to resize', '拖动调整大小')} />}
         {options && (
           <div
             className="veil"
@@ -522,8 +526,8 @@ function App() {
             )}
             <p className="hint">
               {t(
-                'Drag a card by its title. Removing a card keeps the project and its tasks.',
-                '拖动标题可移动卡片。移除卡片后，项目和任务仍会保留。',
+                'Drag the title to move a card or an edge to resize. Removing a card keeps its project and tasks.',
+                '拖动标题可移动卡片，拖动边缘或四角可调整大小。移除卡片后，项目和任务仍会保留。',
               )}
             </p>
           </>

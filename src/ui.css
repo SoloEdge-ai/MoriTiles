@@ -394,6 +394,73 @@ form h3 {
   -webkit-app-region: drag;
   user-select: none;
 }
+.resize-edge {
+  -webkit-app-region: no-drag;
+  position: fixed;
+  z-index: 3;
+  touch-action: none;
+  user-select: none;
+  width: 23px;
+  height: 23px;
+}
+.edge-n,
+.edge-s {
+  left: 23px;
+  right: 23px;
+  width: auto;
+  height: 12px;
+  cursor: ns-resize;
+}
+.edge-e,
+.edge-w {
+  top: 23px;
+  bottom: 23px;
+  height: auto;
+  width: 12px;
+  cursor: ew-resize;
+}
+.edge-n,
+.edge-nw,
+.edge-ne {
+  top: 0;
+}
+.edge-s,
+.edge-sw,
+.edge-se {
+  bottom: 0;
+}
+.edge-w,
+.edge-nw,
+.edge-sw {
+  left: 0;
+}
+.edge-e,
+.edge-ne,
+.edge-se {
+  right: 0;
+}
+.edge-nw,
+.edge-se {
+  cursor: nwse-resize;
+}
+.edge-ne,
+.edge-sw {
+  cursor: nesw-resize;
+}
+.edge-se::after {
+  content: '';
+  position: absolute;
+  width: 10px;
+  height: 3px;
+  top: 3px;
+  left: 0;
+  border-block: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  opacity: 0.42;
+}
+.edge-se:hover::after {
+  opacity: 1;
+}
 .widget header {
   height: 34px;
   padding-right: 37px;
