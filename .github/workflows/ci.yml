@@ -47,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: [windows-latest, ubuntu-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 18
     steps:
@@ -63,7 +63,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - if: runner.os != 'Windows'
-        run: npm run pack
+        run: npm run pack ${{ runner.os == 'macOS' && '-- --arm64' || '' }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
       - if: runner.os == 'Windows'

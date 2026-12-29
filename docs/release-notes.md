@@ -1,7 +1,12 @@
+## Settings and task lists
+
+- Open **Settings** for language, keyboard shortcuts and updates. Click the current shortcut to record a replacement. **Reset** restores the default. If a combination is taken, the existing shortcut stays active.
+- Project cards show each task once without repeating the project name. Today still identifies the project behind each task.
+- AI integrations confirms the access level after copying a command or configuration.
+
 ## Resizable cards, weather and clock
 
 - Drag any edge or corner of an unlocked card to resize it. Press Esc to cancel. Releasing saves one undoable change.
-
 - Add a weather card from Desktop widgets. Choose a city by name, reuse a recent city or approve an optional one-time IP estimate. Compare multiple cities with independent cards.
 - See current conditions, high and low, apparent temperature and humidity. Last known readings stay available offline. [Open-Meteo](https://open-meteo.com/) supplies weather data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The free endpoint is for non-commercial use.
 - Read digital and analog time together with your local date. Existing clock cards update in place.
@@ -18,7 +23,7 @@
 Download **MoriTiles-Setup.exe**, then run it under your normal Windows account. The installer installs or updates the app for the current user. Quit MoriTiles and disconnect active MCP sessions first.
 
 - Create a project, add tasks, and show a Today card or clock. A sample layout is available on an empty desktop.
-- Switch between English and Simplified Chinese in the sidebar. Existing text is preserved.
+- Switch between English and Simplified Chinese in Settings. Existing text is preserved.
 - Drag cards by their titles and press Ctrl+Alt+M to temporarily bring them forward.
 - Use the optional local MCP integration for layout previews and task management.
 

@@ -9,6 +9,13 @@
 *.tmp
 *.sqlite*
 *.db*
+preferences.json
+weather.json
+*.mcpb
+/Backups/
+/Session/
+/Integrations/
+codex-clipboard-*.png
 *.pfx
 *.key
 *.pem
@@ -16,8 +23,6 @@
 /artifacts/
 /.tools/
 **/TestResults/
-
-
 node_modules/
 dist/
 .DS_Store

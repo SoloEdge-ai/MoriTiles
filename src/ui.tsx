@@ -5,7 +5,6 @@ import {
   PanelsTopLeft,
   ListChecks,
   Database,
-  RefreshCw,
   Plus,
   Ellipsis,
   Eye,
@@ -17,22 +16,20 @@ import {
   Clock3,
   CloudSun,
   CalendarDays,
-  ChevronRight,
   X,
   Check,
   Flag,
   Trash2,
   Leaf,
   ArrowUpRight,
-  ShieldCheck,
   Folder,
-  Globe2,
   Layers,
   Power,
   Monitor,
   Cable,
 } from 'lucide-react'
-import type { View, Todo, Resolved, Lang } from './model'
+import { SettingsPanel } from './settings-panel'
+import type { View, Todo, Resolved } from './model'
 import type { WeatherRequest, WeatherState } from './weather'
 import { WeatherCard } from './weather-card'
 import { ClockCard } from './clock-card'
@@ -88,7 +85,7 @@ function App() {
     }
   }, [])
   if (!view) return null
-  const { snapshot: s, settings, update, backups, release, windows } = view
+  const { snapshot: s, settings, update, backups, raised } = view
   const zh = settings.language === 'zh-CN'
   document.documentElement.lang = settings.language
   const t = (en: string, cn: string) => (zh ? cn : en)
@@ -107,7 +104,11 @@ function App() {
     try {
       const msg = await bridge.act(key, data)
       if (msg) {
-        fail(trError(msg))
+        fail(
+          msg === 'Shortcut unavailable'
+            ? t('Shortcut unavailable. Choose another combination.', '快捷键不可用，请换一个组合。')
+            : trError(msg),
+        )
         return false
       }
       return true
@@ -136,19 +137,6 @@ function App() {
       {t('Undo', '撤销')}
     </button>
   )
-  const lang = (
-    <label className="language">
-      <Globe2 size={16} />
-      <select
-        aria-label="Language"
-        value={settings.language}
-        onChange={(e) => act('settings', { ...settings, language: e.target.value as Lang })}
-      >
-        <option value="en">English</option>
-        <option value="zh-CN">简体中文</option>
-      </select>
-    </label>
-  )
   const addProject = (
     <button className="primary" onClick={() => open({ type: 'project' })}>
       <Plus />
@@ -161,7 +149,7 @@ function App() {
       <X size={15} />
     </button>
   )
-  function row(item: Todo, featured = false) {
+  function row(item: Todo, featured = false, showProject = false) {
     const due = item.due === s.date ? t('today', '今天') : item.due?.slice(5)
     return (
       <div
@@ -178,16 +166,22 @@ function App() {
         </button>
         <button className="edit" onClick={() => open({ type: 'task', item })}>
           <b title={item.text}>{item.text}</b>
-          <small>
-            <i />
-            {project(item.projectId)}
-            {item.planned && (
-              <span>
-                {t('Plan ', '计划 ')}
-                {item.planned === s.date ? t('today', '今天') : item.planned.slice(5)}
-              </span>
-            )}
-          </small>
+          {(showProject || item.planned) && (
+            <small>
+              {showProject && (
+                <>
+                  <i />
+                  {project(item.projectId)}
+                </>
+              )}
+              {item.planned && (
+                <span>
+                  {t('Plan ', '计划 ')}
+                  {item.planned === s.date ? t('today', '今天') : item.planned.slice(5)}
+                </span>
+              )}
+            </small>
+          )}
         </button>
         {due && (
           <small className={item.due! < s.date && !item.done ? 'late' : ''}>
@@ -234,7 +228,7 @@ function App() {
                   ? t('Edit task', '编辑任务')
                   : t('New task', '添加任务')}
             </h3>
-            <button type="button" aria-label="Close" onClick={() => open(null)}>
+            <button type="button" aria-label={t('Close', '关闭')} onClick={() => open(null)}>
               <X />
             </button>
           </header>
@@ -244,7 +238,7 @@ function App() {
             required
             maxLength={creating ? 100 : 1000}
             defaultValue={item?.text}
-            placeholder={creating ? t('Project name', '项目名称') : t('What needs doing?', '准备做什么？')}
+            placeholder={creating ? t('Project name', '项目名称') : t('Task name', '任务名称')}
           />
           {!creating && (
             <>
@@ -315,11 +309,11 @@ function App() {
                     <Leaf size={14} />
                     {t('Up next', '接下来')}
                   </small>
-                  {row(head, true)}
+                  {row(head, true, true)}
                 </div>
               )}
-              {list.filter((item) => item !== head).map((item) => row(item))}
-              {!list.length && <p className="muted">{t('No tasks yet', '暂无任务')}</p>}
+              {list.filter((item) => item !== head).map((item) => row(item, false, c.kind === 'today'))}
+              {!list.length && <p className="muted">{t('No tasks', '暂无任务')}</p>}
             </section>
             <button className="addline" onClick={() => addTask(c.projectId)}>
               <Plus />
@@ -327,10 +321,15 @@ function App() {
             </button>
           </>
         )}
-        <button aria-label="Options" className="ellipsis" onClick={() => menu(!options)}>
+        <button
+          aria-label={t('Options', '更多')}
+          title={t('Options', '更多')}
+          className="ellipsis"
+          onClick={() => menu(!options)}
+        >
           <Ellipsis />
         </button>
-        {!c.locked && !options && !modal && <ResizeHandles label={t('Drag to resize', '拖动调整大小')} />}
+        {!c.locked && !options && !modal && <ResizeHandles />}
         {options && (
           <div
             className="veil"
@@ -375,19 +374,9 @@ function App() {
     ['tasks', <ListChecks />, t('Projects & tasks', '项目与任务')],
     ['agents', <Cable />, t('AI integrations', 'AI 接入')],
     ['data', <Database />, t('Data & backups', '数据与备份')],
-    ['updates', <RefreshCw />, t('Updates', '版本更新')],
   ] as const
   const empty = !s.widgets.length && !s.projects.length
   const queued = update.state === 'ready'
-  const readyText = {
-    idle: t('Check for updates', '检查更新'),
-    checking: t('Checking…', '正在检查…'),
-    available: t('Download update', '下载更新'),
-    latest: t('Check again', '重新检查'),
-    error: t('Try again', '重试'),
-    downloading: t('Verifying update…', '正在下载并校验…'),
-    ready: t('Exit and install', '退出并安装'),
-  }
   return (
     <div className="hub">
       <aside>
@@ -400,12 +389,19 @@ function App() {
             <button key={id} data-page={id} className={page === id ? 'selected' : ''} onClick={() => nav(id)}>
               {icon}
               {text}
-              {id === 'updates' && (queued || update.state === 'available') && <i />}
             </button>
           ))}
         </nav>
         <footer>
-          {lang}
+          <button
+            data-page="settings"
+            className={page === 'settings' ? 'selected' : ''}
+            onClick={() => nav('settings')}
+          >
+            <Settings2 size={17} />
+            {t('Settings', '设置')}
+            {(queued || update.state === 'available') && <i />}
+          </button>
           <button onClick={() => act('quit')}>
             <Power size={16} />
             {t('Quit', '退出应用')}
@@ -414,50 +410,39 @@ function App() {
       </aside>
       <main>
         <header>
-          <h1>{pages.find((x) => x[0] === page)?.[2]}</h1>
-          {page === 'agents' ? (
-            <small>
-              <ShieldCheck size={16} />
-              {t('Local MCP', '本地 MCP')} · v{release}
-            </small>
-          ) : page === 'updates' ? (
-            <small>GitHub Releases</small>
-          ) : page === 'data' ? (
-            <ShieldCheck />
-          ) : (
+          <h1>{page === 'settings' ? t('Settings', '设置') : pages.find((x) => x[0] === page)?.[2]}</h1>
+          {(page === 'cards' || page === 'tasks') && (
             <>
               {undo}
               {addProject}
             </>
           )}
         </header>
-        {page === 'agents' && <Integrations zh={zh} windows={windows} />}
+        {page === 'agents' && <Integrations zh={zh} />}
         {page === 'cards' && (
           <>
             <div className="banner">
-              <small>
-                <Leaf size={16} /> {t('Forest journal', '林间手帐')}
-              </small>
-              <h2>{empty ? t('Make it your own', '从空白桌面开始') : t('Your workspace', '我的工作空间')}</h2>
-              <p>
-                {empty
-                  ? t('Add a project or try a sample layout.', '创建项目，或先试试示例布局。')
-                  : t('Bring cards forward · Ctrl / ⌘ + Alt + M', '临时唤出 · Ctrl / ⌘ + Alt + M')}
-              </p>
+              <h2>
+                {new Date(s.date + 'T12:00:00').toLocaleDateString(settings.language, {
+                  month: 'long',
+                  day: 'numeric',
+                  weekday: 'long',
+                })}
+              </h2>
               {empty ? (
                 <button className="primary" onClick={() => act('demo')}>
-                  {t('Try sample layout', '使用示例布局')}
+                  {t('Sample layout', '示例布局')}
                   <ArrowUpRight />
                 </button>
               ) : (
                 <button className="primary" onClick={() => act('summon')}>
                   <Layers />
-                  {t('Toggle overlay', '唤出 / 收回')}
+                  {raised ? t('Lower cards', '收回卡片') : t('Bring cards forward', '唤出卡片')}
                 </button>
               )}
             </div>
             <div className="sub add-widgets">
-              <h3>{t('My widgets', '我的卡片')}</h3>
+              <h3>{t('Cards', '卡片')}</h3>
               <button onClick={() => widget({ id: uid(), kind: 'today' })}>
                 <Plus />
                 {today}
@@ -521,24 +506,14 @@ function App() {
             {!s.widgets.length && (
               <div className="empty">
                 <Monitor />
-                {t('No cards on this desktop yet.', '桌面上还没有卡片。')}
+                {t('No cards', '暂无卡片')}
               </div>
             )}
-            <p className="hint">
-              {t(
-                'Drag the title to move a card or an edge to resize. Removing a card keeps its project and tasks.',
-                '拖动标题可移动卡片，拖动边缘或四角可调整大小。移除卡片后，项目和任务仍会保留。',
-              )}
-            </p>
           </>
         )}
         {page === 'tasks' && (
           <>
-            {!s.projects.length && (
-              <div className="empty">
-                {t('Create a project to start adding tasks.', '先新建一个项目，再添加任务。')}
-              </div>
-            )}
+            {!s.projects.length && <div className="empty">{t('No projects', '暂无项目')}</div>}
             {s.projects.map((p) => (
               <section key={p.id} className="project-list">
                 <div className="sub">
@@ -561,18 +536,6 @@ function App() {
         )}
         {page === 'data' && (
           <>
-            <div className="note">
-              <ShieldCheck />
-              <div>
-                <b>{t('Stored on this computer', '本地工作空间')}</b>
-                <p>
-                  {t(
-                    'Updates and uninstall keep your workspace. Copy backups to another drive for recovery.',
-                    '更新和卸载保留本地资料。建议另存备份到其他磁盘。',
-                  )}
-                </p>
-              </div>
-            </div>
             <div className="line">
               <b className="wide">
                 {s.projects.length} {t('projects', '个项目')}　{s.tasks.length} {t('tasks', '项任务')}
@@ -599,90 +562,7 @@ function App() {
             {!backups.length && <p>{t('No backups yet.', '暂无备份。')}</p>}
           </>
         )}
-        {page === 'updates' && (
-          <>
-            <div className="banner">
-              <small>
-                <Leaf />
-                {update.state === 'latest'
-                  ? t('Up to date', '已是最新版本')
-                  : update.state === 'error'
-                    ? t('Update unavailable', '暂时无法获取更新')
-                    : update.version
-                      ? t('New version', '发现新版本')
-                      : t('Installed version', '当前版本')}
-              </small>
-              <h2>MoriTiles {update.version ?? release}</h2>
-              <p>
-                {t('Installed', '已安装')} {release} · {windows ? 'Windows' : 'Desktop'}
-              </p>
-              {windows ? (
-                <button
-                  disabled={['checking', 'downloading'].includes(update.state)}
-                  className="primary"
-                  onClick={() => act(queued ? 'install' : update.state === 'available' ? 'stage' : 'check')}
-                >
-                  <RefreshCw />
-                  {readyText[update.state]}
-                </button>
-              ) : (
-                <p>{t('Update from GitHub Releases.', '请从 GitHub Releases 更新。')}</p>
-              )}
-            </div>
-            {windows && (
-              <>
-                <div className="sub">
-                  <h3>{t('Update preferences', '更新偏好')}</h3>
-                </div>
-                <div className="modes">
-                  {(['manual', 'notify', 'automatic'] as const).map((mode, i) => (
-                    <button
-                      key={mode}
-                      aria-pressed={settings.mode === mode}
-                      onClick={() => act('settings', { ...settings, mode })}
-                    >
-                      {
-                        [
-                          t('Manual', '手动检查'),
-                          t('Notify only', '仅提醒'),
-                          t('Install on exit', '退出时自动更新'),
-                        ][i]
-                      }
-                    </button>
-                  ))}
-                </div>
-                <p className="hint">
-                  {settings.mode === 'automatic'
-                    ? t(
-                        'Download verified releases while running. Quit to install.',
-                        '运行时自动下载并验证，正常退出时安装。',
-                      )
-                    : settings.mode === 'manual'
-                      ? t('Check only when requested.', '仅在你主动检查时联网。')
-                      : t(
-                          'Check on startup and ask before downloading.',
-                          '启动时检查新版本，等你确认后再下载。',
-                        )}
-                </p>
-              </>
-            )}
-            <div className="line">
-              <span className="seal">
-                <ShieldCheck />
-              </span>
-              <div className="wide">
-                <b>{t('Back up before updating', '更新前自动备份')}</b>
-                <small>
-                  {t('Projects, tasks and card positions stay local.', '项目、任务与桌面布局保存在本机。')}
-                </small>
-              </div>
-              <button onClick={() => nav('data')}>
-                {t('Backups', '查看备份')}
-                <ChevronRight />
-              </button>
-            </div>
-          </>
-        )}
+        {page === 'settings' && <SettingsPanel view={view} act={act} />}
       </main>
       {dialog()}
       {toast}

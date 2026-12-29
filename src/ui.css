@@ -85,7 +85,6 @@ b {
 }
 p,
 .muted,
-.hint,
 small,
 .empty {
   color: var(--muted);
@@ -143,7 +142,8 @@ footer button {
   justify-content: flex-start;
   gap: 13px;
 }
-nav button.selected {
+nav button.selected,
+footer button.selected {
   background: #dbe7d2;
   font-weight: 600;
 }
@@ -153,7 +153,8 @@ i {
   width: 6px;
   height: 6px;
 }
-nav i {
+nav i,
+footer i {
   margin-left: auto;
 }
 footer {
@@ -161,29 +162,70 @@ footer {
   display: grid;
   gap: 7px;
 }
-.language {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 12px;
-}
-.language select {
-  flex: 1;
-  padding: 6px 0;
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-size: 14px;
-}
 main {
   padding: 30px clamp(22px, 3.5vw, 42px);
   overflow: auto;
+}
+.preferences h3 {
+  margin: 30px 0 2px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.preferences .line {
+  min-height: 66px;
+}
+.preferences select {
+  border: 1px solid #d5dece;
+  background: #fffef9;
+  border-radius: 9px;
+  padding: 7px 12px;
+  font-size: 14px;
+  min-width: 160px;
+}
+.preferences button {
+  font-size: 13px;
+}
+.preferences .shortcut {
+  min-height: 38px;
+  padding: 5px;
+  border: 1px solid var(--rule);
+  background: #f2f5eb;
+  gap: 4px;
+}
+.preferences .shortcut[aria-pressed='true'] {
+  border-color: var(--green);
+  padding: 5px 14px;
+}
+.preferences .late {
+  margin-top: 8px;
+}
+.shortcut kbd {
+  color: var(--ink);
+  font:
+    600 13px/1.4 'Segoe UI',
+    sans-serif;
+  min-width: 25px;
+  background: #fffef9;
+  padding: 3px 7px;
+  border: 1px solid #d5dece;
+  border-radius: 5px;
+  box-shadow: 0 1px 0 #c7d2c4;
+}
+.preferences .shortcut-line {
+  flex-wrap: wrap;
+}
+.preferences .shortcut-line b {
+  min-width: 108px;
+  white-space: normal;
+}
+.preferences .restore {
+  padding-inline: 4px;
 }
 header,
 .sub,
 .line,
 .task,
-.note,
 .modes {
   display: flex;
   align-items: center;
@@ -205,21 +247,17 @@ form h3 {
   border-radius: 19px;
   padding: 24px 27px;
 }
-.banner small,
 .next > small {
   font-weight: 600;
   color: var(--green);
   letter-spacing: 0.03em;
 }
 .banner h2 {
-  font-size: 30px;
+  font-size: 25px;
   margin: 5px 0;
 }
-.banner p {
-  color: #3e5448;
-}
 .banner button {
-  margin-top: 20px;
+  margin-top: 12px;
 }
 .sub {
   margin: 22px 0 9px;
@@ -261,20 +299,13 @@ form h3 {
 .line button {
   padding: 9px;
 }
-.hint {
-  margin: 14px 0 22px;
-}
-.empty,
-.note {
+.empty {
   padding: 24px;
   background: #f1f3e9;
   display: flex;
   align-items: center;
   gap: 14px;
   border-radius: 15px;
-}
-.note p {
-  margin-top: 5px;
 }
 .modes {
   background: #efefe6;
@@ -346,16 +377,6 @@ form h3 {
 .client p {
   padding: 0 0 9px 44px;
   color: var(--green);
-}
-.recipe {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding-top: 17px;
-  font-size: 14px;
-}
-.recipe p {
-  margin-top: 4px;
 }
 @media (max-width: 810px) {
   .access p {
@@ -529,8 +550,11 @@ progress::-webkit-progress-value {
   font-size: 12px;
 }
 .task {
-  min-height: 57px;
+  min-height: 42px;
   gap: 9px;
+}
+.task:has(.edit small) {
+  min-height: 54px;
 }
 .task + .task {
   border-top: 1px solid var(--rule);
@@ -561,7 +585,7 @@ progress::-webkit-progress-value {
   flex: 1;
   min-width: 0;
   color: var(--ink);
-  padding: 10px 0;
+  padding: 7px 0;
   white-space: normal;
 }
 .edit b {
@@ -581,7 +605,7 @@ progress::-webkit-progress-value {
   background: #81916d;
   margin: 0 5px 2px 0;
 }
-.edit span {
+.edit i ~ span {
   margin-left: 10px;
 }
 .task > small {
@@ -940,9 +964,6 @@ form select {
   }
   .banner h2 {
     font-size: 25px;
-  }
-  .banner p {
-    max-width: 60%;
   }
   .modes button {
     padding: 8px 3px;
