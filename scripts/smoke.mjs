@@ -153,6 +153,11 @@ try {
   }
   await run('widget_put', { id: 'weather', kind: 'weather' })
   await run('widget_put', { id: 'blank', kind: 'weather' })
+  await run('widget_put', {
+    id: 'gallery',
+    kind: 'photos',
+    placement: { displayId: 'test-1', x: 500, y: 40, width: 260, height: 130 },
+  })
   for (const projectId of ['a', 'b']) {
     await run('task_put', {
       projectId,
@@ -218,8 +223,13 @@ try {
     desktop.once('exit', (code) => (code === 0 ? done() : reject(Error('Desktop failed: ' + code)))),
   )
   assert.equal((await run('layout_read')).live, false)
-  assert.ok(!JSON.stringify(await call(read, 'layout_read')).includes('Test Harbor'))
-  assert.ok(!JSON.stringify(await run('desktop_read')).includes('Test Harbor'))
+  for (const view of [await call(read, 'layout_read'), await run('desktop_read')]) {
+    assert.equal(view.widgets.find((w) => w.id === 'gallery')?.kind, 'photos')
+    assert.doesNotMatch(
+      JSON.stringify(view),
+      /Test Harbor|sample-slide-|data:image|"(?:album|albumKey|items|interval|shuffle|paused|filePath)"/,
+    )
+  }
   await write.close()
   const again = await connect('--mcp')
   const revision = (await call(again, 'desktop_read')).version
@@ -242,7 +252,7 @@ try {
   assert.equal(restored.version, offline.version)
   assert.deepEqual(restored.widgets, offline.widgets)
   console.log(
-    'PASS: MCP, skills, permissions, small card controls, editors, project views, status sync, weather, layout, undo, restart and silent login.',
+    'PASS: MCP, skills, permissions, small card controls, editors, project views, status sync, weather, photo playback, layout, undo, restart and silent login.',
   )
 } finally {
   clearTimeout(watchdog)

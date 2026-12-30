@@ -22,6 +22,14 @@ Electron display IDs identify monitors. Each home and current target uses DIP re
 
 Windows cards are ordinary non-topmost windows until summoned. They do not attach to the Explorer desktop. Win+D, shell restarts, physical hotplug, mixed DPI, focus behavior, Wayland window positioning and macOS spaces still need device testing. No screenshots or other apps' content are used to inspect a layout.
 
+## Photo walls
+
+Each photo wall has a private random album key. The workspace retains this key through layout changes and undo. Public snapshots omit it. Recreating a removed widget with the same ID starts a fresh album. The desktop removes orphaned album metadata after the corresponding workspace undo expires.
+
+The desktop stores local file paths, display order, manual selection and playback settings in unencrypted JSON under `PhotoWalls` in the app data directory. Back up that directory and the original images separately from the workspace database. Removing a photo or card never deletes source images. The slideshow skips unavailable files. Automatic transitions use in-memory state and leave workspace revisions and undo untouched.
+
+Only the native file picker can add files. The main process validates file size and format, then serves image data by opaque ID to the matching card and its editor. Neither the album nor image data is exposed through MCP. Photo walls make no network requests.
+
 ## Weather and clock
 
 Only weather card windows can invoke weather requests. A new card makes no network requests until the user searches or chooses a city. Each card can use a different city. Search terms go to [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api). After selection, the [forecast endpoint](https://open-meteo.com/en/docs) receives coordinates rounded to two decimals and returns current conditions and the city's daily high and low. Temperatures are rounded to whole degrees Celsius. The service is subject to [Open-Meteo's free non-commercial terms](https://open-meteo.com/en/terms).

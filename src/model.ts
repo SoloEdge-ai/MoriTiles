@@ -39,9 +39,10 @@ export const placement = z
     height: z.number().int().min(130).max(8192),
   })
   .strict()
+export const cardKinds = ['project', 'today', 'clock', 'weather', 'photos'] as const
 export const widgetFields = {
   id,
-  kind: z.enum(['project', 'today', 'clock', 'weather']).optional(),
+  kind: z.enum(cardKinds).optional(),
   title: title.optional(),
   projectId: id.optional(),
   placement: placement.optional(),
@@ -131,7 +132,7 @@ export type Todo = {
 export type Project = { id: string; title: string }
 export type Card = {
   id: string
-  kind: 'project' | 'today' | 'clock' | 'weather'
+  kind: (typeof cardKinds)[number]
   title: string
   projectId?: string
   visible: boolean
@@ -139,7 +140,9 @@ export type Card = {
   home: Placement
   temporary?: Placement
 }
-export type Data = { projects: Project[]; tasks: Todo[]; widgets: Card[]; plans: DayPlan[] }
+// The private album key survives undo, but is never part of a shared card.
+export type StoredCard = Card & { albumKey?: string }
+export type Data = { projects: Project[]; tasks: Todo[]; widgets: StoredCard[]; plans: DayPlan[] }
 export type Resolved = Omit<Card, 'temporary'> & {
   target: Placement | null
   temporary: boolean
@@ -169,9 +172,11 @@ export type Update = {
   state: 'idle' | 'checking' | 'available' | 'latest' | 'error' | 'downloading' | 'ready'
   version?: string
 }
+export type OwnedEditor = EditorTarget | { type: 'photos'; cardId: string }
 export type View = {
+  photoEditing?: boolean
   startAtLogin?: boolean
-  editor?: EditorTarget
+  editor?: OwnedEditor
   shortcutActive: boolean
   raised: boolean
   snapshot: Snapshot

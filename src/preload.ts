@@ -3,6 +3,14 @@ import { contextBridge, ipcRenderer } from 'electron'
 ipcRenderer.on('dismiss', () => document.querySelector<HTMLDialogElement>('dialog[open]')?.requestClose())
 contextBridge.exposeInMainWorld('mori', {
   read: () => ipcRenderer.invoke('read'),
+  photos: (request: unknown) => ipcRenderer.invoke('photos', request),
+  photoImage: (cardId: string, id: string, thumbnail: boolean) =>
+    ipcRenderer.invoke('photo-image', { cardId, id, thumbnail }),
+  onPhotos: (fn: (id: string) => void) => {
+    const change = (_event: Electron.IpcRendererEvent, id: string) => fn(id)
+    ipcRenderer.on('photos-changed', change)
+    return () => ipcRenderer.removeListener('photos-changed', change)
+  },
   weather: (request: unknown) => ipcRenderer.invoke('weather', request),
   resize: (request: unknown) => ipcRenderer.send('resize-widget', request),
   integrate: (request: unknown) => ipcRenderer.invoke('integrate', request),

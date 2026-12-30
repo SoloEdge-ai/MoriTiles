@@ -16,7 +16,7 @@ import {
   undoSchema,
   widgetSchema,
 } from './model'
-import type { Card, Data, Monitor, Placement, Rect, Snapshot } from './model'
+import type { Data, Monitor, Placement, Rect, Snapshot } from './model'
 import { z } from 'zod'
 import { duplicateReport, editTask, upgradeTasks } from './tasks'
 import { work, workSchema, saveDay } from './day/work'
@@ -132,7 +132,10 @@ export class Workspace {
     const age = pulse ? Date.now() - pulse.at : Infinity
     const live =
       !!pulse && age >= 0 && age < 6000 && pulse.version === row.version && pulse.topology === topology
-    const widgets = resolve(data.widgets, displays)
+    const widgets = resolve(
+      data.widgets.map(({ albumKey, ...card }) => card),
+      displays,
+    )
     if (pulse && live) {
       const boxes = new Map<string, Rect>(JSON.parse(pulse.boxes))
       for (const card of widgets)
@@ -153,6 +156,21 @@ export class Workspace {
       date,
       today: agenda(data.tasks, date, data.plans),
     }
+  }
+  photoBindings() {
+    const { state, previous } = this.row()
+    const current = new Map<string, string>()
+    const retained = new Set<string>()
+    for (const image of [state, previous]) {
+      if (!image) continue
+      const { widgets }: Data = JSON.parse(image)
+      for (const card of widgets) {
+        if (card.kind !== 'photos' || !card.albumKey) continue
+        retained.add(card.albumKey)
+        if (image === state) current.set(card.id, card.albumKey)
+      }
+    }
+    return { current, retained }
   }
   report(version: number, topology: string, boxes: [string, Rect][]) {
     this.db
@@ -213,16 +231,23 @@ export class Workspace {
     }
     requireState(data.widgets.length < 100, 'The workspace is full')
     const used = resolve(data.widgets, displays).flatMap((c) => (c.target ? [c.target] : []))
-    const [w, h] = { today: [362, 408], clock: [304, 144], weather: [336, 228], project: [336, 304] }[kind]
+    const [w, h] = {
+      today: [362, 408],
+      clock: [304, 144],
+      weather: [336, 228],
+      project: [336, 304],
+      photos: [384, 270],
+    }[kind]
     const home = patch.placement ?? space(displays, used, w, h)
     requireState(home && fits(home, displays), 'No space available on the requested displays')
     requireState(
       !used.some((p) => overlaps(p, home)) || patch.visible === false,
       'The new card overlaps another card',
     )
-    const created: Card = {
+    const created: Data['widgets'][number] = {
       id: patch.id,
       kind,
+      ...(kind === 'photos' ? { albumKey: randomUUID() } : {}),
       title: name,
       projectId,
       visible: patch.visible ?? true,

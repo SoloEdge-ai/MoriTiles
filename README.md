@@ -13,6 +13,9 @@ An AI-assisted personal workspace with local tasks, independent desktop cards an
 5. Open **Settings → Updates** for manual, notify-only or install-on-exit updates. Close MCP client sessions before upgrading. Data stays in a separate local directory. Keep a separate backup before upgrading.
 6. Open **AI integrations** and choose a client and an access level. The default shares only the layout. Select **Read & write** for task planning. After connecting, try “What work is left in MoriTiles today?” See the [setup guide](docs/mcp.md) for details.
 7. Under **Desktop widgets**, add **Weather** or **Clock**. Each weather card starts blank. Choose a city, search by name or pick a recent result. Click the city to change it. Optional IP lookup asks for confirmation each time. The clock uses your computer's local time.
+8. Add a **Photo wall** and choose **Add photos** to select one or more local images. Two or more photos start a slideshow, changing every 30 seconds. Hover over the card to pause, resume or step through the photos. Open **Manage photos** to reorder or remove photos, shuffle, change the interval (1 second to 24 hours) or fit the entire image in the frame.
+
+Photo walls link to the original files. Keep them in place. Removing a photo from a wall leaves the file intact. Supported formats include JPEG, PNG, WebP, GIF and BMP up to 40 MiB per file. See [photo storage and privacy](docs/architecture.md#photo-walls).
 
 Weather data comes from [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), with city search based on [GeoNames](https://www.geonames.org/). The free weather service is for non-commercial use. See [data and privacy](docs/architecture.md#weather-and-clock).
 

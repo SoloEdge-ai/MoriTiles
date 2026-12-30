@@ -17,7 +17,8 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { z } from 'zod'
-import { globalRect, referenceUrl } from './model'
+import { editorSchema, globalRect, referenceUrl } from './model'
+import { PhotoController } from './photos/controller'
 import { reminderAt } from './day/agenda'
 import type { Snapshot, Settings, View, Rect } from './model'
 import { Workspace } from './workspace'
@@ -66,6 +67,7 @@ let quitting = false,
 let last: Snapshot
 let updater: Updater
 let weather: WeatherService
+let photos: PhotoController
 let manualInstall = false
 let toastShown = false
 const settingsFile = join(root, 'preferences.json')
@@ -241,6 +243,7 @@ function sync(force = false) {
     return
   if (s.topology !== last?.topology) ws.publishDisplays(s.displays)
   if (!last || s.version !== last.version) {
+    photos.sync()
     try {
       weather.retain(new Set(s.widgets.filter((w) => w.kind === 'weather').map((w) => w.id)))
     } catch {
@@ -321,6 +324,7 @@ function desktop() {
     }
   }
   updater = new Updater(root, version, prefs, notify)
+  photos = new PhotoController(cards, ws, tr)
   weather = new WeatherService(
     root,
     new WeatherApi(
@@ -385,6 +389,7 @@ function desktop() {
   ipcMain.handle('read', (event): View => ({
     startAtLogin: event.sender === hub?.webContents ? loginState() : undefined,
     editor: editorFor(event.sender),
+    photoEditing: photos.editing(event.sender),
     snapshot: ws.read(),
     raised,
     shortcutActive,
@@ -397,11 +402,14 @@ function desktop() {
   ipcMain.handle('act', async (event, name: string, value: unknown) => {
     try {
       switch (name) {
+        case 'photoEditor':
+          photos.edit(event, value, hub)
+          return
         case 'edit': {
           const owner = BrowserWindow.fromWebContents(event.sender)
           if (!owner || event.senderFrame !== event.sender.mainFrame || ![...cards.values()].includes(owner))
             throw Error('Card required')
-          openEditor(owner, value)
+          openEditor(owner, editorSchema.parse(value))
           return
         }
         case 'project':

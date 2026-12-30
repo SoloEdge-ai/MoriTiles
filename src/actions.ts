@@ -7,6 +7,7 @@ export type TaskPatch = z.input<typeof taskSchema>
 export type WidgetPatch = z.input<typeof widgetSchema>
 type Payloads = {
   edit: EditorTarget
+  photoEditor: { cardId: string }
   settings: Partial<Settings>
   startup: boolean
   project: z.input<typeof projectSchema>

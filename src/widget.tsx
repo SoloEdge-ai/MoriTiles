@@ -5,6 +5,7 @@ import { CalendarClock, Ellipsis, Leaf, Lock, Plus, Trees } from 'lucide-react'
 import type { Resolved, View } from './model'
 import { ClockCard } from './clock-card'
 import { WeatherCard } from './weather-card'
+import { PhotoCard } from './photos/card'
 import { ResizeHandles } from './resize-handles'
 import { CardOptions } from './card-options'
 import { TaskRow, type TaskContext } from './ui/task-row'
@@ -32,6 +33,13 @@ export function Widget({ view, card, title, context, act, addTask }: Props) {
         <ClockCard lang={settings.language} />
       ) : card.kind === 'weather' ? (
         <WeatherCard lang={settings.language} />
+      ) : card.kind === 'photos' ? (
+        <PhotoCard
+          cardId={card.id}
+          t={t}
+          suspended={options || !!view.photoEditing}
+          manage={() => void act('photoEditor', { cardId: card.id })}
+        />
       ) : (
         <TaskCard act={act} card={card} context={context} title={title} addTask={addTask} view={view} />
       )}
