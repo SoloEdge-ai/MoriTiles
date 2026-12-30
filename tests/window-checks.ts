@@ -1,6 +1,6 @@
 import { checkCardControls, checkMenu, checkProjectViews } from './layout-checks'
 import { checkDay } from './day-checks'
-import { checkPhotos, checkPhotoRestore } from './photo-checks'
+import { checkFolder, checkFolderRestart, checkPhotos, checkPhotoRestore } from './photo-checks'
 import { app, type BrowserWindow } from 'electron'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -20,7 +20,7 @@ export async function testRun(
       const visible = ws.read().widgets.filter((w) => w.target)
       if (hub || !visible.length || visible.some((w) => !cards.has(w.id)))
         throw Error('Silent login failed to restore cards')
-      await checkPhotoRestore(cards.get('gallery')!)
+      await checkFolderRestart(cards.get('gallery')!)
       writeFileSync(join(root, 'login-checked'), 'ok')
       app.quit()
       return
@@ -177,6 +177,7 @@ export async function testRun(
       await integrations('layout', '仅读取布局')
       await switchTo('en')
       await checkPhotoRestore(cards.get('gallery')!)
+      await checkFolder(cards.get('gallery')!, ws)
       const originalSize = hub.getContentSize()
       hub.setContentSize(700, 510)
       await pause()

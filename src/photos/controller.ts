@@ -13,7 +13,9 @@ import { editorFor, openEditor } from '../editor-window'
 import { id } from '../model'
 import { root, testing } from '../storage'
 import type { Workspace } from '../workspace'
-import { PhotoLibrary, formats } from './library'
+import { PhotoLibrary } from './library'
+import { formats } from './files'
+import { FolderMonitor } from './monitor'
 import { photoRequest, imageRequest, emptyAlbum, type PhotoResult } from './model'
 
 type Translate = (en: string, zh: string) => string
@@ -32,12 +34,28 @@ async function choose(win: BrowserWindow, tr: Translate): Promise<string[]> {
   return result.canceled ? [] : result.filePaths
 }
 
+async function chooseFolder(win: BrowserWindow, tr: Translate) {
+  if (testing) {
+    const fixture = JSON.parse(readFileSync(join(root, 'photo-folder-fixture.json'), 'utf8'))
+    return z
+      .string()
+      .refine((file) => dirname(file) === root)
+      .parse(fixture)
+  }
+  const result = await dialog.showOpenDialog(win, {
+    title: tr('Choose folder', '选择文件夹'),
+    properties: ['openDirectory'],
+  })
+  return result.canceled ? undefined : result.filePaths[0]
+}
+
 export class PhotoController {
   private readonly library = new PhotoLibrary(root, async (file) => {
     const thumbnail = await nativeImage.createThumbnailFromPath(file, { width: 160, height: 160 })
     return thumbnail.isEmpty() ? null : thumbnail.toDataURL()
   })
   private readonly editors = new Map<string, BrowserWindow>()
+  private readonly monitors = new Map<string, FolderMonitor>()
   private keys = new Map<string, string>()
   private readonly readers: Array<() => void> = []
   private reading = 0
@@ -56,17 +74,56 @@ export class PhotoController {
     // A recreated card may reuse the ID. It must never reuse the old renderer or album.
     for (const [cardId, key] of this.keys) {
       if (current.get(cardId) === key) continue
+      this.monitors.get(cardId)?.close()
+      this.monitors.delete(cardId)
       this.editors.get(cardId)?.destroy()
       const win = this.cards.get(cardId)
       this.cards.delete(cardId)
       win?.destroy()
     }
+    const old = this.keys
     this.keys = current
+    for (const [cardId, key] of current) {
+      if (old.get(cardId) === key) continue
+      try {
+        this.monitor(cardId, key)
+      } catch {
+        // A damaged album must not prevent other cards from opening.
+      }
+    }
     try {
       this.library.retain(retained)
     } catch {
       // Retry cleanup on the next workspace change.
     }
+  }
+
+  close() {
+    for (const monitor of this.monitors.values()) monitor.close()
+    this.monitors.clear()
+  }
+
+  private notify(cardId: string) {
+    for (const target of [this.cards.get(cardId), this.editors.get(cardId)])
+      if (target && !target.isDestroyed()) target.webContents.send('photos-changed', cardId)
+  }
+
+  private monitor(cardId: string, key: string) {
+    const directory = this.library.folder(key)
+    const old = this.monitors.get(cardId)
+    if (old?.directory === directory) return
+    old?.close()
+    this.monitors.delete(cardId)
+    if (!directory) return
+    const active = () => this.keys.get(cardId) === key && this.monitors.get(cardId) === monitor
+    const monitor: FolderMonitor = new FolderMonitor(directory, async () => {
+      const revision = this.library.read(key).revision
+      const result = await this.library.refresh(key, active)
+      if (!active() || result.error) return false
+      if (result.album.revision !== revision) this.notify(cardId)
+      return !result.album.folder?.unavailable
+    })
+    this.monitors.set(cardId, monitor)
   }
 
   editing(sender: WebContents) {
@@ -121,7 +178,15 @@ export class PhotoController {
       const active = () =>
         this.keys.get(cardId) === key && !win.isDestroyed() && this.owner(event, cardId) === win
       let result: PhotoResult
-      if (request.action === 'add') {
+      if (request.action === 'folder') {
+        const directory = await chooseFolder(win, this.tr)
+        if (!active() || this.workspace.photoBindings().current.get(cardId) !== key) return missing
+        if (!directory) return { album: this.library.read(key) }
+        result = await this.library.useFolder(key, request.revision, directory, active)
+      } else if (request.action === 'detach') {
+        result = this.library.detach(key, request.revision)
+      } else if (request.action === 'add') {
+        if (album.folder) return { album, error: 'failed' }
         const files = await choose(win, this.tr)
         if (!active() || this.workspace.photoBindings().current.get(cardId) !== key) return missing
         result = await this.library.add(key, files, active)
@@ -129,9 +194,10 @@ export class PhotoController {
         result = this.library.update(key, request.revision, request.patch)
       }
       if (!active()) return missing
-      if (!result.error && album.revision !== result.album.revision)
-        for (const target of [this.cards.get(cardId), this.editors.get(cardId)])
-          target?.webContents.send('photos-changed', cardId)
+      if (!result.error && album.revision !== result.album.revision) {
+        if (request.action === 'folder' || request.action === 'detach') this.monitor(cardId, key)
+        this.notify(cardId)
+      }
       return result
     } catch {
       return { album: emptyAlbum(), error: 'failed' }

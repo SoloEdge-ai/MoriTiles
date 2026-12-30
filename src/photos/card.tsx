@@ -1,23 +1,24 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
+  FolderSync,
   ImageOff,
   ImagePlus,
   Pause,
   Play,
-  Plus,
   SlidersHorizontal,
 } from 'lucide-react'
 import type { Translate } from '../ui/primitives'
 import type { Album } from './model'
 import { useAlbum } from './use-album'
+import { PhotoSources } from './sources'
 
 type Props = { cardId: string; t: Translate; suspended: boolean; manage: () => void }
 type Frame = { id: string; src: string }
 
 function useSlides(cardId: string, album: Album | undefined, suspended: boolean) {
-  const [choice, choose] = useState<{ album: Album; id: string }>()
+  const [choice, choose] = useState<{ anchor?: string; id: string }>()
   const [missing, mark] = useState<{ album: Album; ids: Set<string> }>()
   const [frames, display] = useState<Frame[]>([])
   const ids = useMemo(
@@ -26,7 +27,14 @@ function useSlides(cardId: string, album: Album | undefined, suspended: boolean)
       [],
     [album, missing],
   )
-  const selected = choice?.album === album ? choice?.id : album?.current
+  // A folder rescan can update the list without changing the user's selection.
+  const anchorRemoved = choice?.anchor && choice.anchor !== album?.current && !ids.includes(choice.anchor)
+  const keepChoice = choice && (choice.anchor === album?.current || anchorRemoved) && ids.includes(choice.id)
+  const selected = keepChoice ? choice.id : album?.current
+  useEffect(() => {
+    if (choice && !keepChoice) choose(undefined)
+    else if (choice && anchorRemoved) choose({ ...choice, anchor: album?.current })
+  }, [choice, keepChoice, anchorRemoved, album?.current])
   // When a file disappears, continue with its successor in the original order.
   let index = selected ? ids.indexOf(selected) : 0
   if (index < 0 && album && ids.length) {
@@ -40,14 +48,17 @@ function useSlides(cardId: string, album: Album | undefined, suspended: boolean)
   const active = visible.at(-1)?.id
 
   // Decode before revealing the new frame. Keep at most one prior frame for the dissolve.
+  const skip = useEffectEvent((id: string) => {
+    if (album) mark((prev) => ({ album, ids: new Set(prev?.album === album ? prev.ids : []).add(id) }))
+  })
   useEffect(() => {
-    if (!album || !target) {
+    if (!target) {
       display((prev) => (prev.length ? [] : prev))
       return
     }
     if (active === target) return
     let disposed = false
-    async function load(album: Album) {
+    async function load() {
       try {
         const src = await window.mori.photoImage(cardId, target, false)
         if (disposed) return
@@ -57,42 +68,51 @@ function useSlides(cardId: string, album: Album | undefined, suspended: boolean)
         await image.decode()
         if (!disposed) display((prev) => [...prev.filter((item) => item.id === active), { id: target, src }])
       } catch {
-        if (!disposed)
-          mark((prev) => ({ album, ids: new Set(prev?.album === album ? prev.ids : []).add(target) }))
+        if (!disposed) skip(target)
       }
     }
-    void load(album)
+    void load()
     return () => {
       disposed = true
     }
-  }, [album, cardId, target, active])
+  }, [cardId, target, active])
 
-  // A timer advances only local presentation state. User changes are persisted separately.
+  // Read the latest order at timeout without restarting the timer on every folder change.
+  const advance = useEffectEvent(() => {
+    if (!album || ids.length < 2) return
+    const step = album.shuffle ? 1 + Math.floor(Math.random() * (ids.length - 1)) : 1
+    choose({ anchor: album.current, id: ids[(index + step) % ids.length] })
+  })
+  const delay =
+    !album?.paused && !suspended && ids.length > 1 && active === target ? album?.interval : undefined
   useEffect(() => {
-    if (!album || album.paused || suspended || ids.length < 2 || active !== target) return
-    const timer = setTimeout(() => {
-      const step = album.shuffle ? 1 + Math.floor(Math.random() * (ids.length - 1)) : 1
-      choose({ album, id: ids[(index + step) % ids.length] })
-    }, album.interval * 1000)
+    if (!delay) return
+    const timer = setTimeout(advance, delay * 1000)
     return () => clearTimeout(timer)
-  }, [album, suspended, active, target, index, ids])
+  }, [delay, target])
 
+  function step(delta: number) {
+    const id = ids[(index + delta + ids.length) % ids.length]
+    if (id === album?.current) choose(undefined)
+    return id
+  }
   function finishFade() {
     display((prev) => (prev.length > 1 ? prev.filter((item) => item.id === active) : prev))
   }
-  return { frames: visible, ids, index, finishFade, target }
+  return { frames: visible, ids, index, finishFade, target, step }
 }
 
 export function PhotoCard({ cardId, t, suspended, manage }: Props) {
-  const { album, busy, notice, add, update } = useAlbum(cardId, t)
-  const { frames, ids, index, finishFade, target } = useSlides(cardId, album, suspended || busy)
+  const source = useAlbum(cardId, t)
+  const { album, busy, notice, update } = source
+  const { frames, ids, index, finishFade, target, step } = useSlides(cardId, album, suspended || busy)
   const previous = t('Previous photo', '上一张')
   const next = t('Next photo', '下一张')
   const pause = album?.paused ? t('Resume slideshow', '继续播放') : t('Pause slideshow', '暂停播放')
   const settings = t('Manage photos', '管理图片')
   const unavailable = !!album?.items.length && !ids.length
   const empty = album && !ids.length
-  const navigate = (delta: number) => void update({ current: ids[(index + delta + ids.length) % ids.length] })
+  const navigate = (delta: number) => void update({ current: step(delta) })
   async function edit() {
     // Start the gallery on the photo the person was viewing.
     if (target && target !== album?.current) await update({ current: target })
@@ -119,12 +139,21 @@ export function PhotoCard({ cardId, t, suspended, manage }: Props) {
         })}
       {empty && (
         <div className="photo-placeholder" data-photo-empty="">
-          {unavailable ? <ImageOff aria-hidden /> : <ImagePlus aria-hidden />}
-          {unavailable && <small>{t('No available photos', '暂无可用图片')}</small>}
-          <button data-photo-add="" className="primary" disabled={busy} onClick={add}>
-            <Plus />
-            {t('Add photos', '添加图片')}
-          </button>
+          {album.folder ? (
+            <FolderSync aria-hidden />
+          ) : unavailable ? (
+            <ImageOff aria-hidden />
+          ) : (
+            <ImagePlus aria-hidden />
+          )}
+          {album.folder?.unavailable ? (
+            <small data-photo-unavailable="">{t('Folder unavailable', '文件夹不可用')}</small>
+          ) : unavailable ? (
+            <small>{t('No available photos', '暂无可用图片')}</small>
+          ) : (
+            album.folder && <small>{t('No photos in folder', '文件夹内暂无图片')}</small>
+          )}
+          <PhotoSources source={source} t={t} compact />
         </div>
       )}
       <button

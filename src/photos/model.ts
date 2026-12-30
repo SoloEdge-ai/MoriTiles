@@ -8,6 +8,7 @@ export const albumSchema = z.strictObject({
   items: z.array(z.strictObject({ id: itemId })),
   revision: version,
   current: itemId.optional(),
+  folder: z.strictObject({ name: z.string(), unavailable: z.boolean() }).optional(),
   interval: timing,
   fit,
   shuffle: z.boolean(),
@@ -27,6 +28,8 @@ const update = z.strictObject({
 export const photoRequest = z.discriminatedUnion('action', [
   z.strictObject({ cardId: id, action: z.literal('read') }),
   z.strictObject({ cardId: id, action: z.literal('add') }),
+  z.strictObject({ cardId: id, action: z.literal('folder'), revision: version }),
+  z.strictObject({ cardId: id, action: z.literal('detach'), revision: version }),
   z.strictObject({ cardId: id, action: z.literal('update'), revision: version, patch: update }),
 ])
 export const imageRequest = z.strictObject({ cardId: id, id: itemId, thumbnail: z.boolean() })

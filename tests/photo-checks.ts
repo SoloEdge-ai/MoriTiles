@@ -1,5 +1,13 @@
 import { nativeImage, type BrowserWindow } from 'electron'
-import { existsSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { root, testing } from '../src/storage'
@@ -24,20 +32,39 @@ async function activate(win: BrowserWindow, name: string) {
   await win.webContents.executeJavaScript(element + '.click()')
 }
 
-async function checkControls(win: BrowserWindow) {
+async function checkControls(win: BrowserWindow, names = ['manage', 'prev', 'toggle', 'next']) {
   await waitFor(
     () =>
       win.webContents.executeJavaScript(`(() => {
-    const controls = ['manage','prev','toggle','next'].map(name=>document.querySelector('[data-photo-'+name+']'))
+    const controls = ${JSON.stringify(names)}.map(name=>document.querySelector('[data-photo-'+name+']'))
     return controls.every(control=>{
       if(!control)return false
       const box = control.getBoundingClientRect()
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
       return box.width>0 && box.height>0 && box.left>=0 && box.top>=0 &&
-        box.bottom<=innerHeight && box.right<=innerWidth
+        box.bottom<=innerHeight && box.right<=innerWidth && control.contains(hit)
     })
   })()`),
     'Clipped compact photo controls',
   )
+}
+
+async function openEditor(win: BrowserWindow) {
+  await activate(win, '[data-photo-manage]')
+  await waitFor(() => win.getChildWindows().length === 1, 'Missing photo editor')
+  const editor = win.getChildWindows()[0]
+  await waitFor(
+    () =>
+      !editor.webContents.isLoading() &&
+      editor.webContents.executeJavaScript(`!!${selector('[data-photo-editor]')}`),
+    'Photo editor did not load',
+  )
+  return editor
+}
+
+async function closeEditor(win: BrowserWindow, editor: BrowserWindow) {
+  await activate(editor, '.close-control')
+  await waitFor(() => win.getChildWindows().length === 0, 'Photo editor did not close')
 }
 
 const read = "window.mori.photos({cardId:'gallery',action:'read'}).then(r=>r.album)"
@@ -96,6 +123,7 @@ export async function checkPhotos(win: BrowserWindow, unrelated: BrowserWindow, 
       ),
     'Missing empty photo wall',
   )
+  await checkControls(win, ['manage', 'add', 'folder'])
   await activate(win, '[data-photo-add]')
   const first = await slide(win)
   await checkControls(win)
@@ -114,16 +142,10 @@ export async function checkPhotos(win: BrowserWindow, unrelated: BrowserWindow, 
   const second = await slide(win, first)
   await activate(win, '[data-photo-prev]')
   if ((await slide(win, second)) !== first) throw Error('Previous photo did not return to the start')
-  await activate(win, '[data-photo-manage]')
-  await waitFor(() => win.getChildWindows().length === 1, 'Missing photo editor')
-  const editor = win.getChildWindows()[0]
+  const editor = await openEditor(win)
   const panel = editor.webContents
   await waitFor(
-    () =>
-      !panel.isLoading() &&
-      panel.executeJavaScript(
-        `!!${selector('[data-photo-editor]')} && document.querySelectorAll('[data-photo-select]').length===3`,
-      ),
+    () => panel.executeJavaScript("document.querySelectorAll('[data-photo-select]').length===3"),
     'Missing photo thumbnails',
   )
   await activate(editor, '[data-photo-right]')
@@ -154,8 +176,7 @@ export async function checkPhotos(win: BrowserWindow, unrelated: BrowserWindow, 
   await waitFor(() => page.executeJavaScript(`${read}.then(a=>a.shuffle)`), 'Shuffle did not change')
   await activate(editor, '[data-photo-remove]')
   await checkSettings(win)
-  await activate(editor, '.close-control')
-  await waitFor(() => win.getChildWindows().length === 0, 'Photo editor did not close')
+  await closeEditor(win, editor)
   await activate(win, '[data-photo-toggle]')
   await waitFor(() => page.executeJavaScript(`${read}.then(a=>!a.paused)`), 'Resume failed')
   const resumed = await slide(win)
@@ -164,4 +185,104 @@ export async function checkPhotos(win: BrowserWindow, unrelated: BrowserWindow, 
   await checkSettings(win)
   if (!files.every((file) => existsSync(file)) || ws.read().version !== revision)
     throw Error('Photo edits affected originals or workspace undo')
+}
+
+const folderName = 'synthetic-photo-folder-with-a-long-name-for-compact-windows'
+const folder = join(root, folderName)
+const original = join(root, 'manual-selection.json')
+const selection = `${read}.then(a=>JSON.stringify([a.items,a.current]))`
+
+async function folderCount(win: BrowserWindow, count: number) {
+  await waitFor(
+    () =>
+      win.webContents.executeJavaScript(
+        `${read}.then(a=>a.folder?.name===${JSON.stringify(folderName)} && !a.folder.unavailable && a.items.length===${count})`,
+      ),
+    'Expected ' + count + ' photos in the linked folder',
+  )
+}
+
+export async function checkFolder(win: BrowserWindow, ws: Workspace) {
+  if (!testing) throw Error('Expected a disposable workspace')
+  const revision = ws.read().version
+  const page = win.webContents
+  writeFileSync(original, await page.executeJavaScript(selection))
+  mkdirSync(folder)
+  writeFileSync(join(root, 'photo-folder-fixture.json'), JSON.stringify(folder))
+  const editor = await openEditor(win)
+  await activate(editor, '[data-photo-folder]')
+  await folderCount(win, 0)
+  await waitFor(
+    () => page.executeJavaScript(`!!${selector('[data-photo-empty]')} && !${stage}`),
+    'Linking an empty folder left the last manual slide visible',
+  )
+  await waitFor(
+    () =>
+      editor.webContents.executeJavaScript(`
+      ${selector('[data-photo-folder-name]')}?.textContent.includes(${JSON.stringify(folderName)}) &&
+      !${selector('[data-photo-add]')} && document.documentElement.scrollWidth<=innerWidth`),
+    'Folder name or editor controls did not fit',
+  )
+  const first = join(folder, 'linked-slide-1.png')
+  const second = join(folder, 'linked-slide-2.png')
+  copyFileSync(join(root, 'sample-slide-0.png'), first)
+  await waitFor(
+    () =>
+      editor.webContents.executeJavaScript(
+        `!!${selector('[data-photo-select]')} && !${selector('[data-photo-remove]')}`,
+      ),
+    'Folder editor did not refresh automatically',
+  )
+  await closeEditor(win, editor)
+  await slide(win)
+  writeFileSync(first, nativeImage.createFromBitmap(Buffer.alloc(12, 255), { width: 3, height: 1 }).toPNG())
+  await waitFor(
+    () => page.executeJavaScript(`${stage}?.naturalWidth===3`),
+    'Replacing the current file left stale pixels on the card',
+  )
+  copyFileSync(join(root, 'sample-slide-1.png'), second)
+  await folderCount(win, 2)
+  await checkControls(win)
+  if (await page.executeJavaScript(`${read}.then(a=>a.paused)`)) await activate(win, '[data-photo-toggle]')
+  const current = await slide(win)
+  await slide(win, current)
+  await activate(win, '[data-photo-toggle]')
+  await checkSettings(win)
+  if (await page.executeJavaScript(`${stage}?.naturalWidth!==3`)) await activate(win, '[data-photo-next]')
+  await waitFor(() => page.executeJavaScript(`${stage}?.naturalWidth===3`), 'Could not select replaced file')
+  unlinkSync(first)
+  await folderCount(win, 1)
+  await waitFor(() => page.executeJavaScript(`${stage}?.naturalWidth===1`), 'Deleted slide remained visible')
+  renameSync(folder, folder + '-offline')
+  await waitFor(
+    () => page.executeJavaScript(`!!${selector('[data-photo-unavailable]')} && !${stage}`),
+    'Folder outage was not visible',
+  )
+  renameSync(folder + '-offline', folder)
+  await folderCount(win, 1)
+  await slide(win)
+  if (ws.read().version !== revision) throw Error('Folder sync changed the workspace revision')
+}
+
+export async function checkFolderRestart(win: BrowserWindow) {
+  if (!testing) throw Error('Expected a disposable workspace')
+  await slide(win)
+  await folderCount(win, 2)
+  await checkPhotoRestore(win)
+  const extra = join(folder, 'linked-slide-offline.png')
+  unlinkSync(extra)
+  await folderCount(win, 1)
+  const editor = await openEditor(win)
+  await activate(editor, '[data-photo-detach]')
+  await waitFor(
+    () => win.webContents.executeJavaScript(`${read}.then(a=>!a.folder)`),
+    'Could not disconnect the folder',
+  )
+  await closeEditor(win, editor)
+  await checkPhotoRestore(win)
+  if (
+    (await win.webContents.executeJavaScript(selection)) !== readFileSync(original, 'utf8') ||
+    !existsSync(join(folder, 'linked-slide-2.png'))
+  )
+    throw Error('Disconnecting changed the manual selection or original files')
 }

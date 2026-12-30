@@ -562,6 +562,7 @@ function desktop() {
     quitting = true
   })
   app.on('will-quit', () => {
+    photos.close()
     clearInterval(poll)
     clearInterval(beat)
     clearInterval(reminderTimer)

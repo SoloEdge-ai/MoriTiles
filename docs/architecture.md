@@ -28,7 +28,9 @@ Each photo wall has a private random album key. The workspace retains this key t
 
 The desktop stores local file paths, display order, manual selection and playback settings in unencrypted JSON under `PhotoWalls` in the app data directory. Back up that directory and the original images separately from the workspace database. Removing a photo or card never deletes source images. The slideshow skips unavailable files. Automatic transitions use in-memory state and leave workspace revisions and undo untouched.
 
-Only the native file picker can add files. The main process validates file size and format, then serves image data by opaque ID to the matching card and its editor. Neither the album nor image data is exposed through MCP. Photo walls make no network requests.
+The native picker accepts individual files or one local directory per wall. While linked, the folder supplies the slides and the manual collection remains intact. Folder contents are read-only in MoriTiles. Disconnecting restores the manual collection. The main process stores the directory and its index locally, validates file size and format, and serves image data by opaque ID to the matching card and its editor. The editor displays the folder's base name. MCP receives no folder names, paths, album details or image data.
+
+The desktop sorts direct regular files by natural filename order and skips subdirectories and symbolic links. It groups file system events into scans, checks directory availability every two seconds and periodically rescans to catch missed notifications. Unchanged files keep their IDs. Replacements receive new IDs to invalidate cached images. Losing access clears the display and schedules a retry. Startup reconciles changes made while offline. Detaching, removing a card or closing the app stops monitoring. A late scan cannot overwrite a newer selection.
 
 ## Weather and clock
 
