@@ -170,10 +170,26 @@ try {
   }
   const before = await run('desktop_read')
   assert.equal(before.today.length, 2)
+  const past = new Date(Date.parse(date + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10)
+  const errand = { projectId: '__inbox__', id: 'errand' }
+  const early = await run('task_put', {
+    ...errand,
+    text: 'Return the library card',
+    planned: past,
+    expectedVersion: before.version,
+  })
+  const snapshot = await run('desktop_read')
+  assert.deepEqual(
+    snapshot.carryOver.map((t) => t.id),
+    ['errand'],
+  )
+  assert.equal(snapshot.today.length, 2)
+  assert.doesNotMatch(JSON.stringify(await call(read, 'layout_read')), /carryOver|Return the library card/)
+  await run('desktop_undo', { expectedVersion: early.version, undoId: early.undoId })
   const key = { projectId: 'b', id: 'same' }
   const note = {
     ...key,
-    expectedVersion: before.version,
+    expectedVersion: (await run('desktop_read')).version,
     progress: {
       eventId: 'report',
       source: 'agent',

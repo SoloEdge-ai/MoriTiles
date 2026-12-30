@@ -2,7 +2,7 @@ import type { Action, WidgetPatch, TaskPatch } from './actions'
 import { CardManager, cardNames } from './ui/card-manager'
 import './ui.css'
 import { Today } from './day/today'
-import { INBOX } from './model'
+import { INBOX, isClosed } from './model'
 import './widget.css'
 import './weather-card.css'
 import './photos/photos.css'
@@ -132,7 +132,7 @@ function App() {
       void task({
         id: item.id,
         projectId: item.projectId,
-        status: item.status === 'done' ? (item.resumeStatus ?? 'todo') : 'done',
+        status: isClosed(item.status) ? (item.resumeStatus ?? 'todo') : 'done',
       }),
   }
   const undo = (

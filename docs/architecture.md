@@ -10,7 +10,9 @@ Schema 2 migrates current and undo task images in one transaction. A task has a 
 
 A daily plan stores ordered task references, local working hours, busy intervals, sessions and outstanding time. Preview is read-only. Confirmation recomputes the plan against the expected workspace revision and clock, then checks it against the preview before a single atomic save. Past and running sessions survive replanning. Ending work updates effort and preserves a resume note independently of completion. Optional OS notifications contain no task content.
 
-Projects exist independently of cards. Removing a card leaves its tasks intact. A task key is the project ID plus its task ID. Today includes tasks planned for the local day, tasks due today and unfinished overdue tasks. A future due date does not exclude work explicitly planned for today. Changing the language does not translate user content. Display names created by the sample layout are ordinary editable content.
+Projects exist independently of cards. Removing a card leaves its tasks intact. A task key is the project ID plus its task ID. Today includes tasks planned for the local day, open deadlines through today and due follow-ups. A future due date does not exclude work explicitly planned for today. Changing the language does not translate user content. Display names created by the sample layout are ordinary editable content.
+
+Each workspace read derives `carryOver` from actionable tasks with an earlier planned date, excluding keys already in `today`. Local midnight changes the view without creating tasks, changing the workspace revision or reserving sessions. Both Today surfaces initially show up to three items from the last seven calendar days. Older work stays accessible through the count. Only explicit edits or confirmed selections change a planned date. Canceled tasks retain history and the previous open status for restoration. They contribute to neither project totals nor completion counts.
 
 ## Desktop and displays
 

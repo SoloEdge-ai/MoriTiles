@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, Flag, Minus, Plus, Search } from 'lucide-react'
-import type { Snapshot, Todo } from '../model'
+import { isClosed, type Snapshot, type Todo } from '../model'
+import type { Action } from '../actions'
+import { CarryOver } from './carry-over'
 import { projectName, taskHint } from '../projects/task-text'
 import type { TaskContext } from '../ui/task-row'
 import { candidates, isActionable, taskKey, type PlanInput, type TaskRef } from './plan'
 
 type Order = PlanInput['order']
 type Props = {
+  act: Action
   s: Snapshot
   context: TaskContext
   order: Order
@@ -15,7 +18,7 @@ type Props = {
   active?: TaskRef
 }
 
-export function Choices({ s, context, order, pick, update, active }: Props) {
+export function Choices({ s, context, order, pick, update, active, act }: Props) {
   const { t, edit } = context
   const [query, search] = useState('')
   const tasks = new Map(s.tasks.map((item) => [taskKey(item), item]))
@@ -23,9 +26,12 @@ export function Choices({ s, context, order, pick, update, active }: Props) {
   const selected = new Set(order.map(taskKey))
   const due = (item: Todo) => item.due && item.due <= s.date
   const match = query.trim().toLowerCase()
+  const showCarry = !update && !match
+  const carried = new Set(showCarry ? s.carryOver.map(taskKey) : [])
   const offered = candidates(s.tasks, s.date).filter(
     (item) =>
       !selected.has(taskKey(item)) &&
+      !carried.has(taskKey(item)) &&
       (!match ||
         [item.text, item.nextAction, projects.get(item.projectId)].some((text) =>
           text?.toLowerCase().includes(match),
@@ -33,14 +39,16 @@ export function Choices({ s, context, order, pick, update, active }: Props) {
   )
   const waiting = s.tasks.filter(
     (item) =>
-      item.status !== 'done' &&
+      !isClosed(item.status) &&
       !isActionable(item) &&
       (due(item) || (item.followUp && item.followUp <= s.date)),
   )
-  const resume: Todo[] = [],
+  const deadlines: Todo[] = [],
+    resume: Todo[] = [],
     projectsNext = new Map<string, Todo[]>()
   for (const item of offered) {
-    if (due(item) || item.review || item.status === 'doing' || (item.planned && item.planned <= s.date)) {
+    if (due(item)) deadlines.push(item)
+    else if (item.review || item.status === 'doing' || (item.planned && item.planned <= s.date)) {
       resume.push(item)
     } else {
       const list = projectsNext.get(item.projectId) ?? []
@@ -175,7 +183,14 @@ export function Choices({ s, context, order, pick, update, active }: Props) {
           {waiting.map(suggestion)}
         </section>
       )}
-      {(!!offered.length || !!query) && (
+      {!!deadlines.length && (
+        <section className="day-follow">
+          <h3>{t('Due or overdue', '到期与逾期')}</h3>
+          {deadlines.map(suggestion)}
+        </section>
+      )}
+      {showCarry && <CarryOver s={s} context={context} act={act} omit={active && taskKey(active)} />}
+      {(!!resume.length || !!projectsNext.size || !!query) && (
         <section className="day-options">
           <div className="day-bar">
             <h3>{t('Suggestions', '今日候选')}</h3>

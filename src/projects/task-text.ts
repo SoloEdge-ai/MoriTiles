@@ -8,6 +8,7 @@ export const stageLabels = (t: Translate): Record<Status, string> => ({
   doing: t('In progress', '进行中'),
   waiting: t('Waiting', '等待中'),
   done: t('Done', '已完成'),
+  canceled: t('Canceled', '已取消'),
 })
 
 export const ownerLabels = (t: Translate) => ({
@@ -18,6 +19,7 @@ export const ownerLabels = (t: Translate) => ({
 
 export function taskHint(item: Todo, t: Translate) {
   if (item.status === 'done') return ''
+  if (item.status === 'canceled') return t('Canceled', '已取消')
   const owner = item.owner && item.owner !== 'me' && ownerLabels(t)[item.owner]
   if (item.status === 'waiting') {
     return [item.followUp && t('Follow up ', '跟进 ') + item.followUp, item.waitingFor || owner]

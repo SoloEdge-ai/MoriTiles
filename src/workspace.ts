@@ -21,7 +21,7 @@ import { z } from 'zod'
 import { duplicateReport, editTask, upgradeTasks } from './tasks'
 import { work, workSchema, saveDay } from './day/work'
 import { planFields, dayPlanSchema, previewPlan } from './day/plan'
-import { agenda } from './day/agenda'
+import { agenda, carryOver } from './day/agenda'
 
 export const planningFields = {
   ...planFields,
@@ -144,6 +144,7 @@ export class Workspace {
           card.measuredAt = new Date(pulse.at).toISOString()
         }
     }
+    const today = agenda(data.tasks, date, data.plans)
     return {
       ...data,
       projects: [{ id: INBOX, title: 'Inbox' }, ...data.projects],
@@ -154,7 +155,8 @@ export class Workspace {
       topology,
       displays,
       date,
-      today: agenda(data.tasks, date, data.plans),
+      today,
+      carryOver: carryOver(data.tasks, date, today),
     }
   }
   photoBindings() {

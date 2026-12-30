@@ -1,5 +1,5 @@
 import type { TaskPatch } from '../actions'
-import type { Status, Todo } from '../model'
+import { isClosed, type Status, type Todo } from '../model'
 
 // A progress report or project move must leave untouched scheduling decisions intact.
 export function taskPatch(data: FormData, item?: Todo): TaskPatch {
@@ -17,10 +17,10 @@ export function taskPatch(data: FormData, item?: Todo): TaskPatch {
   const owner = field('owner') as Todo['owner']
   if (
     owner !== (item?.owner ?? 'me') ||
-    (item?.status === 'waiting' && patch.status && patch.status !== 'done')
+    (item?.status === 'waiting' && patch.status && !isClosed(patch.status))
   )
     patch.owner = owner
-  if (status !== 'done' && data.has('review') !== !!item?.review) patch.review = data.has('review')
+  if (!isClosed(status) && data.has('review') !== !!item?.review) patch.review = data.has('review')
 
   for (const key of [
     'description',

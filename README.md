@@ -35,6 +35,10 @@ Turning off startup in MoriTiles or Windows is respected on subsequent launches 
 
 Capture a title in the inbox from **Projects and tasks**, or add a task directly to **Today**. A task can have a description, acceptance criteria, next action, owner, follow-up date and progress entries with HTTPS references. Moving a task to Waiting keeps it out of the schedule. Mark a handoff ready for review when it needs your attention.
 
+**Earlier plans** on the Today card and in the manager keeps unfinished tasks visible after their planned day. The first three recent items appear automatically, with work in progress first. Expand the section to see older items. Tasks due today or overdue stay in the main list. Reviewing earlier plans leaves today's progress and schedule unchanged.
+
+Check off a finished task directly. Open its menu to **Add to Today**, **Reschedule**, choose **Later** to clear only the planned date, or **Cancel task**. You can restore a canceled task from **Canceled** in its project or inbox in list view.
+
 1. Open **Today** and pick work to resume or add an action from another project. Order the selection and estimate the minutes remaining. Choose **List only** to save without a timetable.
 2. Choose **Preview schedule**. Enter your available hours and busy intervals. Check the proposed sessions, lock any fixed times, and review unscheduled effort. Confirm to apply the plan in one change.
 3. For an agent-assisted plan, copy the planning request from the preview and give it to an agent connected with workspace read/write access. The request contains task identifiers and time constraints. The agent can use authorized calendar availability and propose a new order through [MCP](docs/mcp.md). Review the proposal before it is committed. MoriTiles does not contact an AI provider itself.

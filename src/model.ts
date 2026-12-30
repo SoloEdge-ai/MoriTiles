@@ -2,8 +2,11 @@ import { z } from 'zod'
 import type { DayPlan } from './day/plan'
 
 export const INBOX = '__inbox__'
-export const statuses = ['todo', 'doing', 'waiting', 'done'] as const
+export const boardStatuses = ['todo', 'doing', 'waiting', 'done'] as const
+export const statuses = [...boardStatuses, 'canceled'] as const
 export type Status = (typeof statuses)[number]
+export const isClosed = (status: Status): status is 'done' | 'canceled' =>
+  status === 'done' || status === 'canceled'
 export const referenceUrl = z
   .string()
   .max(2048)
@@ -114,7 +117,7 @@ export type Todo = {
   projectId: string
   text: string
   status: Status
-  resumeStatus?: Exclude<Status, 'done'>
+  resumeStatus?: Exclude<Status, 'done' | 'canceled'>
   description?: string
   acceptance?: string
   nextAction?: string
@@ -157,6 +160,7 @@ export type Snapshot = Omit<Data, 'widgets'> & {
   live: boolean
   topology: string
   today: Todo[]
+  carryOver: Todo[]
   date: string
 }
 export type Lang = 'en' | 'zh-CN'
@@ -193,7 +197,12 @@ export function localDay(date = new Date()) {
 }
 export function forDay(tasks: Todo[], day: string) {
   return tasks
-    .filter((t) => t.planned === day || t.due === day || (!!t.due && t.due < day && t.status !== 'done'))
+    .filter((t) => {
+      if (t.status === 'canceled') return false
+      if (t.planned === day) return true
+      if (t.status === 'done') return t.due === day && !t.planned
+      return !!t.due && t.due <= day
+    })
     .sort(
       (a, b) =>
         Number(a.status === 'done') - Number(b.status === 'done') ||

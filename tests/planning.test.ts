@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { groupTasks, projectNext, taskKey, dayNumber, dayText, schedule } from '../src/projects/planning'
-import { INBOX, type Todo } from '../src/model'
+import { boardStatuses, INBOX, statuses, type Todo } from '../src/model'
 import { projectName, stageLabels, taskHint } from '../src/projects/task-text'
 import { taskPatch } from '../src/projects/task-draft'
 
@@ -64,7 +64,9 @@ test('a folded project prioritizes actionable reviews, keeps waiting work visibl
   }
   assert.deepEqual(groupTasks(projects, tasks, '', 'quote')[0].tasks, [waiting])
   const english = (en: string) => en
-  assert.deepEqual(Object.keys(stageLabels(english)), ['todo', 'doing', 'waiting', 'done'])
+  assert.deepEqual(boardStatuses, ['todo', 'doing', 'waiting', 'done'])
+  assert.deepEqual(Object.keys(stageLabels(english)), statuses)
+  assert.equal(stageLabels(english).canceled, 'Canceled')
   assert.equal(projectName({ id: INBOX, title: 'Unassigned' }, english), 'Inbox')
   assert.equal(taskHint(review, english), 'Ready for my review · Check prices')
   assert.equal(taskHint(waiting, english), 'Follow up 2028-03-02 · Venue quote')

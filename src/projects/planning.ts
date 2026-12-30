@@ -1,5 +1,7 @@
-import type { Project, Todo } from '../model'
+import { isClosed, type Project, type Todo } from '../model'
 import { isActionable } from '../day/plan'
+import { dayNumber } from '../day/dates'
+export { dayNumber, dayText } from '../day/dates'
 export { taskKey } from '../day/plan'
 
 // Folded projects surface an action that the person can take before a pending handoff.
@@ -9,7 +11,7 @@ export function projectNext(tasks: Todo[]) {
     actionable.find((task) => task.review) ??
     actionable.find((task) => task.status === 'doing') ??
     actionable[0] ??
-    tasks.find((task) => task.status !== 'done')
+    tasks.find((task) => !isClosed(task.status))
   )
 }
 
@@ -23,7 +25,7 @@ export function groupTasks(projects: Project[], tasks: Todo[], scope: string, qu
   for (const item of tasks) {
     const group = groups.get(item.projectId)
     if (!group) continue
-    group.total++
+    if (item.status !== 'canceled') group.total++
     if (item.status === 'done') group.complete++
     if (
       !match ||
@@ -39,10 +41,6 @@ export function groupTasks(projects: Project[], tasks: Todo[], scope: string, qu
   )
 }
 
-// Work with civil dates. A day remains one column across local daylight saving transitions.
-const day = 86400000
-export const dayNumber = (date: string) => Date.parse(date + 'T00:00:00Z') / day
-export const dayText = (value: number) => new Date(value * day).toISOString().slice(0, 10)
 export function schedule(task: Todo, first: number, count: number) {
   const plan = task.planned ? dayNumber(task.planned) : null
   const due = task.due ? dayNumber(task.due) : null

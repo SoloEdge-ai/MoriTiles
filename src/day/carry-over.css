@@ -1,0 +1,119 @@
+.carry {
+  min-width: 0;
+  border-top: 1px solid var(--rule);
+}
+.carry-heading {
+  padding: 9px 1px;
+  justify-content: flex-start;
+  width: 100%;
+  font-size: 13px;
+  font-weight: 600;
+}
+.carry-heading svg {
+  width: 15px;
+}
+.carry-heading[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+.carry-heading span {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 12px;
+  background: var(--wash);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.carry-row {
+  display: flex;
+  align-items: center;
+}
+.carry-row .edit b {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.carry-row .carry-more {
+  flex: none;
+  width: 28px;
+  height: 30px;
+  padding: 4px;
+}
+.carry-row .edit small {
+  margin-top: 2px;
+}
+.carry-rest {
+  font-size: 13px;
+  padding: 7px 0;
+}
+.carry-menu:not(.on-card) {
+  place-self: center;
+  width: min(100%, 320px);
+}
+.carry-menu h3 {
+  flex: 1;
+}
+.carry-menu .carry-cancel {
+  color: #994633;
+}
+.carry-menu form {
+  padding: 0;
+  box-shadow: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.carry-menu input {
+  min-width: 0;
+  flex: 1;
+  padding: 5px;
+  font-size: 13px;
+}
+.carry-menu form button {
+  font-size: 13px;
+  padding: 7px;
+}
+.widget .carry:only-child {
+  border-top: none;
+}
+.widget .carry-heading {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  z-index: 1;
+}
+.widget .carry-row {
+  min-height: 44px;
+}
+.widget .carry-row .edit {
+  padding-block: 5px;
+}
+.widget .carry-row b {
+  font-size: 14px;
+}
+@media (max-width: 310px) {
+  .carry-menu .option-actions button {
+    justify-content: center;
+    font-size: 12px;
+    padding-inline: 2px;
+  }
+  .carry-menu .option-actions button svg,
+  .carry-menu form button svg {
+    display: none;
+  }
+}
+@media (max-height: 180px) {
+  .widget .carry-heading {
+    position: static;
+    padding: 4px 0;
+  }
+  .widget .carry-row {
+    min-height: 34px;
+  }
+  .widget .carry-row .edit {
+    padding-block: 2px;
+  }
+  .widget .carry-row .edit small {
+    font-size: 11px;
+  }
+}

@@ -1,5 +1,6 @@
 import { checkCardControls, checkMenu, checkProjectViews } from './layout-checks'
 import { checkDay } from './day-checks'
+import { checkCarry } from './carry-checks'
 import { checkFolder, checkFolderRestart, checkPhotos, checkPhotoRestore } from './photo-checks'
 import { app, type BrowserWindow } from 'electron'
 import { existsSync, writeFileSync } from 'node:fs'
@@ -117,6 +118,7 @@ export async function testRun(
       await checkPhotos(cards.get('gallery')!, cards.get('clock')!, ws)
       await checkProjectViews(hub)
       await checkDay(hub)
+      await checkCarry(hub, cards.get('today')!, ws, sync, 'zh-CN')
       const weatherPage = cards.get('weather')!.webContents
       const clockPage = cards.get('clock')!.webContents
       if (
@@ -176,6 +178,7 @@ export async function testRun(
       }
       await integrations('layout', '仅读取布局')
       await switchTo('en')
+      await checkCarry(hub, cards.get('today')!, ws, sync, 'en')
       await checkPhotoRestore(cards.get('gallery')!)
       await checkFolder(cards.get('gallery')!, ws)
       const originalSize = hub.getContentSize()

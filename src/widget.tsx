@@ -12,6 +12,7 @@ import { TaskRow, type TaskContext } from './ui/task-row'
 import { Progress } from './ui/primitives'
 import type { Action, WidgetPatch } from './actions'
 import { taskKey } from './projects/planning'
+import { CarryOver } from './day/carry-over'
 
 type Props = {
   view: View
@@ -88,7 +89,7 @@ function TaskCard({ view, card, title, context, addTask, act }: Props) {
       ? [task, ...s.today.filter((x) => x !== task)]
       : s.today
     : s.tasks
-        .filter((x) => x.projectId === card.projectId)
+        .filter((x) => x.projectId === card.projectId && x.status !== 'canceled')
         .sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done'))
   const done = list.filter((i) => i.status === 'done').length
   const projects = new Map(s.projects.map((p) => [p.id, projectName(p, t)]))
@@ -161,7 +162,10 @@ function TaskCard({ view, card, title, context, addTask, act }: Props) {
             row
           )
         })}
-        {!list.length && <p className="muted">{t('No tasks', '暂无任务')}</p>}
+        {today && <CarryOver key={s.date} s={s} act={act} context={context} compact />}
+        {!list.length && !(today && s.carryOver.length) && (
+          <p className="muted">{t('No tasks', '暂无任务')}</p>
+        )}
       </section>
       <div className="card-footer">
         <button className="addline" onClick={() => addTask(card.projectId)}>

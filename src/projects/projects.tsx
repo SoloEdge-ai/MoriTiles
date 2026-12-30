@@ -11,7 +11,7 @@ import {
   ChevronsUpDown,
   ChevronsDownUp,
 } from 'lucide-react'
-import { INBOX, type Snapshot, type Lang } from '../model'
+import { INBOX, isClosed, type Snapshot, type Lang } from '../model'
 import { Progress, Switcher } from '../ui/primitives'
 import { TaskRow, type TaskContext } from '../ui/task-row'
 import { groupTasks, projectNext, taskKey, type Group } from './planning'
@@ -57,8 +57,9 @@ export function Projects({ s, lang, context, addTask, pin, update }: Props) {
   const scope = s.projects.some((p) => p.id === selected) ? selected : ''
   const projects = s.projects.map((p) => ({ ...p, title: projectName(p, t) }))
   const projectCount = projects.filter((p) => p.id !== INBOX).length
-  const groups = groupTasks(projects, s.tasks, scope, query).filter(
-    (group) => group.project.id !== INBOX || group.total || scope || !projectCount,
+  const shown = mode === 'list' ? s.tasks : s.tasks.filter((item) => item.status !== 'canceled')
+  const groups = groupTasks(projects, shown, scope, query).filter(
+    (group) => group.project.id !== INBOX || group.total || group.tasks.length || scope || !projectCount,
   )
   const visibleIds = groups.map((g) => g.project.id)
   const collapse = visibleIds.some((id) => !folded.includes(id))
@@ -174,7 +175,8 @@ export function Projects({ s, lang, context, addTask, pin, update }: Props) {
 function ProjectList({ group, context, folded, toggle, pin, add, search }: FoldProps & { search: boolean }) {
   const { project, tasks, complete, total } = group
   const { t } = context
-  const open = tasks.filter((task) => task.status !== 'done')
+  const open = tasks.filter((task) => !isClosed(task.status))
+  const canceled = tasks.filter((task) => task.status === 'canceled')
   const finished = tasks.filter((task) => task.status === 'done')
   const next = folded && projectNext(open)
   const hint =
@@ -235,6 +237,14 @@ function ProjectList({ group, context, folded, toggle, pin, add, search }: FoldP
                 {t('Done', '已完成')} · {finished.length}
               </summary>
               {rows(finished)}
+            </details>
+          )}
+          {!!canceled.length && (
+            <details open={search}>
+              <summary>
+                {t('Canceled', '已取消')} · {canceled.length}
+              </summary>
+              {rows(canceled)}
             </details>
           )}
         </div>
