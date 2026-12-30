@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowLeft, ArrowRight, Check, ImageOff, Images, Plus, Shuffle, Trash2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, FolderSync, ImageOff, Images, Shuffle, Trash2 } from 'lucide-react'
 import { CloseButton, type Translate } from '../ui/primitives'
 import '../ui/editor.css'
 import type { Album, PhotoPatch } from './model'
 import { useAlbum } from './use-album'
+import { PhotoSources } from './sources'
 
 type Props = { cardId: string; t: Translate; close: () => void }
 type Change = (patch: PhotoPatch) => Promise<void>
@@ -103,7 +104,7 @@ function Gallery({
     return (
       <div className="photo-blank">
         <Images />
-        {t('No photos', '暂无图片')}
+        {album.folder?.unavailable ? t('Folder unavailable', '文件夹不可用') : t('No photos', '暂无图片')}
       </div>
     )
   return (
@@ -125,30 +126,34 @@ function Gallery({
         <small>
           {index + 1} / {ids.length}
         </small>
-        <button
-          type="button"
-          data-photo-left=""
-          title={earlier}
-          aria-label={earlier}
-          disabled={index === 0}
-          onClick={() => move(-1)}
-        >
-          <ArrowLeft />
-        </button>
-        <button
-          type="button"
-          data-photo-right=""
-          title={later}
-          aria-label={later}
-          disabled={index === ids.length - 1}
-          onClick={() => move(1)}
-        >
-          <ArrowRight />
-        </button>
-        <button type="button" data-photo-remove="" onClick={() => void update({ remove: ids[index] })}>
-          <Trash2 />
-          {t('Remove', '移除')}
-        </button>
+        {!album.folder && (
+          <>
+            <button
+              type="button"
+              data-photo-left=""
+              title={earlier}
+              aria-label={earlier}
+              disabled={index === 0}
+              onClick={() => move(-1)}
+            >
+              <ArrowLeft />
+            </button>
+            <button
+              type="button"
+              data-photo-right=""
+              title={later}
+              aria-label={later}
+              disabled={index === ids.length - 1}
+              onClick={() => move(1)}
+            >
+              <ArrowRight />
+            </button>
+            <button type="button" data-photo-remove="" onClick={() => void update({ remove: ids[index] })}>
+              <Trash2 />
+              {t('Remove', '移除')}
+            </button>
+          </>
+        )}
       </div>
     </section>
   )
@@ -196,7 +201,8 @@ function Interval({ seconds, t }: { seconds: number; t: Translate }) {
 }
 
 export function PhotoEditor({ cardId, t, close }: Props) {
-  const { album, update, busy, add, notice, pending } = useAlbum(cardId, t)
+  const source = useAlbum(cardId, t)
+  const { album, update, busy, notice, pending } = source
   const form = useRef<HTMLFormElement>(null)
   const finish = async (discardInvalid = false) => {
     if (!discardInvalid && !form.current?.reportValidity()) return
@@ -234,6 +240,14 @@ export function PhotoEditor({ cardId, t, close }: Props) {
         <div className="fields">
           {album && (
             <>
+              {album.folder && (
+                <div className="photo-folder-name">
+                  <FolderSync aria-hidden />
+                  <b data-photo-folder-name="" title={album.folder.name} dir="auto">
+                    {album.folder.name || t('Linked folder', '已同步文件夹')}
+                  </b>
+                </div>
+              )}
               <Gallery cardId={cardId} album={album} update={update} t={t} />
               <Interval t={t} key={album.interval} seconds={album.interval} />
               <label className="photo-fit">
@@ -266,10 +280,7 @@ export function PhotoEditor({ cardId, t, close }: Props) {
               {notice}
             </p>
           )}
-          <button type="button" className="primary" data-photo-add="" disabled={busy || !album} onClick={add}>
-            <Plus />
-            {t('Add photos', '添加图片')}
-          </button>
+          <PhotoSources source={source} t={t} />
         </div>
       </form>
     </div>

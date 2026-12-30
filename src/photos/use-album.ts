@@ -36,14 +36,18 @@ export function useAlbum(cardId: string, t: Translate) {
   }, [cardId, accept])
 
   // Blurring the interval and clicking another control can commit two edits in one turn.
-  async function submit(patch?: PhotoPatch) {
+  async function submit(change: PhotoPatch | 'add' | 'folder' | 'detach') {
     if (!album) return
     const previous = queue.current ?? Promise.resolve(album.revision)
     const current = previous
       .then(async (revision) => {
         if (revision === null) return null
         const result = await window.mori.photos(
-          patch ? { cardId, action: 'update', revision, patch } : { cardId, action: 'add' },
+          typeof change !== 'string'
+            ? { cardId, action: 'update', revision, patch: change }
+            : change === 'add'
+              ? { cardId, action: change }
+              : { cardId, action: change, revision },
         )
         accept(result)
         setError(result.error)
@@ -83,7 +87,9 @@ export function useAlbum(cardId: string, t: Translate) {
     busy,
     notice,
     update: (patch: PhotoPatch) => submit(patch),
-    add: () => submit(),
+    add: () => submit('add'),
+    chooseFolder: () => submit('folder'),
+    detach: () => submit('detach'),
     pending: queue,
   }
 }

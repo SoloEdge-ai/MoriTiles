@@ -1,3 +1,9 @@
+## Keep a photo wall in sync with a folder
+
+- Select **Choose folder** on a blank photo wall or in **Manage photos**. The slideshow follows additions, deletions, renames and replacements in that folder, including changes made while MoriTiles was closed.
+- Each wall follows one local folder. Images play in natural filename order unless shuffle is enabled. Subfolders are excluded.
+- Choose **Disconnect folder** to return to the previous manual selection. The original files stay intact.
+
 ## Photo walls
 
 - Add a **Photo wall** in **Desktop widgets** and select multiple local images. The default interval is 30 seconds.

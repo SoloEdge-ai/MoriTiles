@@ -4,7 +4,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import assert from 'node:assert/strict'
-import { mkdtempSync, existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
@@ -227,7 +227,7 @@ try {
     assert.equal(view.widgets.find((w) => w.id === 'gallery')?.kind, 'photos')
     assert.doesNotMatch(
       JSON.stringify(view),
-      /Test Harbor|sample-slide-|data:image|"(?:album|albumKey|items|interval|shuffle|paused|filePath)"/,
+      /Test Harbor|sample-slide-|linked-slide-|synthetic-photo-folder|data:image|"(?:album|albumKey|items|interval|shuffle|paused|filePath|folder)"/,
     )
   }
   await write.close()
@@ -240,6 +240,10 @@ try {
   assert.equal(offline.tasks.length, 4)
   assert.equal(offline.displays.length, 2)
   assert.equal(offline.live, false)
+  // Include a new image added while the desktop was closed.
+  const folder = JSON.parse(readFileSync(join(root, 'photo-folder-fixture.json'), 'utf8'))
+  assert.equal(dirname(folder), root)
+  copyFileSync(join(root, 'sample-slide-2.png'), join(folder, 'linked-slide-offline.png'))
   desktop = spawn(exe, [...base, '--login'], {
     env,
     windowsHide: true,
@@ -252,7 +256,7 @@ try {
   assert.equal(restored.version, offline.version)
   assert.deepEqual(restored.widgets, offline.widgets)
   console.log(
-    'PASS: MCP, skills, permissions, small card controls, editors, project views, status sync, weather, photo playback, layout, undo, restart and silent login.',
+    'PASS: MCP, skills, permissions, small card controls, editors, project views, status sync, weather, photo playback and folder sync, layout, undo, restart and silent login.',
   )
 } finally {
   clearTimeout(watchdog)

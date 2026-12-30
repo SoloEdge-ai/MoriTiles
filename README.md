@@ -15,7 +15,9 @@ An AI-assisted personal workspace with local tasks, independent desktop cards an
 7. Under **Desktop widgets**, add **Weather** or **Clock**. Each weather card starts blank. Choose a city, search by name or pick a recent result. Click the city to change it. Optional IP lookup asks for confirmation each time. The clock uses your computer's local time.
 8. Add a **Photo wall** and choose **Add photos** to select one or more local images. Two or more photos start a slideshow, changing every 30 seconds. Hover over the card to pause, resume or step through the photos. Open **Manage photos** to reorder or remove photos, shuffle, change the interval (1 second to 24 hours) or fit the entire image in the frame.
 
-Photo walls link to the original files. Keep them in place. Removing a photo from a wall leaves the file intact. Supported formats include JPEG, PNG, WebP, GIF and BMP up to 40 MiB per file. See [photo storage and privacy](docs/architecture.md#photo-walls).
+To follow a local folder, choose **Choose folder** on a blank wall or in **Manage photos**. The wall plays images at the top level in natural filename order. Adding, replacing, renaming or deleting a file updates the slideshow automatically. Empty folders work too. Each wall follows one folder at a time. Use **Change folder** to switch or **Disconnect folder** to return to the previous manual selection.
+
+Photo walls link to the original files. Removing a photo from a wall or disconnecting a folder leaves the originals intact. Supported formats include JPEG, PNG, WebP, GIF and BMP up to 40 MiB per file. See [photo storage and privacy](docs/architecture.md#photo-walls).
 
 Weather data comes from [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), with city search based on [GeoNames](https://www.geonames.org/). The free weather service is for non-commercial use. See [data and privacy](docs/architecture.md#weather-and-clock).
 

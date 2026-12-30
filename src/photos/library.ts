@@ -8,59 +8,38 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { lstat, open } from 'node:fs/promises'
-import { extname, isAbsolute, join } from 'node:path'
+import { basename, join } from 'node:path'
+import { inspect, supported } from './files'
+import { folderFile, folderSchema, scanFolder } from './folder'
 import { z } from 'zod'
 import { albumSchema, emptyAlbum, type Album, type PhotoPatch, type PhotoResult } from './model'
 
-export const formats = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp']
-const maxBytes = 40 * 1024 * 1024
-const supported = (file: string) =>
-  isAbsolute(file) && !/^[\\/]{2}/.test(file) && formats.includes(extname(file).slice(1).toLowerCase())
-const stored = albumSchema.extend({
+const stored = albumSchema.omit({ folder: true }).extend({
   items: z.array(z.strictObject({ id: z.uuid(), file: z.string().refine(supported) })),
+  source: folderSchema.optional(),
 })
 type Stored = z.infer<typeof stored>
 function expose(album: Stored): Album {
-  return { ...album, items: album.items.map(({ id }) => ({ id })) }
-}
-
-// Never return a local file path or trust a filename extension as a media type.
-function mime(b: Buffer) {
-  if (b.subarray(0, 8).toString('hex') === '89504e470d0a1a0a') return 'image/png'
-  if (b[0] === 255 && b[1] === 216 && b[2] === 255) return 'image/jpeg'
-  if (b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP') return 'image/webp'
-  if (['GIF87a', 'GIF89a'].includes(b.toString('ascii', 0, 6))) return 'image/gif'
-  if (b.toString('ascii', 0, 2) === 'BM') return 'image/bmp'
-}
-
-async function inspect(file: string, full: boolean) {
-  if (!supported(file) || !(await lstat(file)).isFile()) return
-  const handle = await open(file, 'r')
-  try {
-    const info = await handle.stat()
-    if (!info.isFile() || info.size > maxBytes || info.size < 12) return
-    const header = Buffer.alloc(12)
-    if ((await handle.read(header, 0, 12, 0)).bytesRead !== 12) return
-    const type = mime(header)
-    if (!type) return
-    if (!full) return { type }
-    const bytes = Buffer.alloc(info.size)
-    let offset = 0
-    while (offset < bytes.length) {
-      const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset)
-      if (!bytesRead) return
-      offset += bytesRead
-    }
-    if (mime(bytes) !== type) return
-    return { type, url: 'data:' + type + ';base64,' + bytes.toString('base64') }
-  } finally {
-    await handle.close()
+  const { source, ...manual } = album
+  if (!source) return { ...manual, items: manual.items.map(({ id }) => ({ id })) }
+  return {
+    ...manual,
+    folder: { name: basename(source.directory), unavailable: source.unavailable },
+    current: source.unavailable ? undefined : source.current,
+    items: source.unavailable ? [] : source.items.map(({ id }) => ({ id })),
   }
 }
+const missing = (): PhotoResult => ({ error: 'missing', album: emptyAlbum() })
 
 function applyPatch(album: Stored, patch: PhotoPatch): Stored {
   const { order, remove, current, ...preferences } = patch
+  if (album.source) {
+    const { source } = album
+    if (order || remove) throw Error('Folder photos are read-only')
+    if (current && (source.unavailable || !source.items.some((item) => item.id === current)))
+      throw Error('Unknown photo')
+    return { ...album, ...preferences, source: current ? { ...source, current } : source }
+  }
   let items = album.items
   let selected = current ?? album.current
   const byId = new Map(items.map((item) => [item.id, item]))
@@ -130,8 +109,47 @@ export class PhotoLibrary {
   read(key: string) {
     return expose(this.load(key))
   }
+  folder(key: string) {
+    return this.load(key).source?.directory
+  }
+  async useFolder(
+    key: string,
+    revision: number,
+    directory: string,
+    active: () => boolean,
+  ): Promise<PhotoResult> {
+    if (!active()) return missing()
+    const album = this.load(key)
+    if (revision !== album.revision) return { album: expose(album), error: 'conflict' }
+    const previous = album.source?.directory === directory ? album.source : undefined
+    const source = await scanFolder(directory, previous, active)
+    if (!active()) return missing()
+    const latest = this.load(key)
+    if (latest !== album) return { album: expose(latest), error: 'conflict' }
+    if (!source) return { album: expose(album), error: 'failed' }
+    return { album: source === previous ? expose(album) : this.save(key, { ...album, source }) }
+  }
+  detach(key: string, revision: number): PhotoResult {
+    const album = this.load(key)
+    if (revision !== album.revision) return { album: expose(album), error: 'conflict' }
+    const { source, ...manual } = album
+    return { album: source ? this.save(key, manual) : expose(album) }
+  }
+  async refresh(key: string, active: () => boolean): Promise<PhotoResult> {
+    if (!active()) return missing()
+    const album = this.load(key)
+    const previous = album.source
+    if (!previous) return { album: expose(album) }
+    const scanned = await scanFolder(previous.directory, previous, active)
+    if (!active()) return missing()
+    const latest = this.load(key)
+    if (latest !== album) return { album: expose(latest), error: 'conflict' }
+    const source = scanned ?? (previous.unavailable ? previous : { ...previous, unavailable: true })
+    return { album: source === previous ? expose(album) : this.save(key, { ...album, source }) }
+  }
   async add(key: string, files: string[], active: () => boolean): Promise<PhotoResult> {
     const before = this.load(key)
+    if (before.source) throw Error('Folder photos are read-only')
     const additions: Stored['items'] = []
     const identity = (file: string) => (process.platform === 'win32' ? file.toLowerCase() : file)
     const seen = new Set(before.items.map((item) => identity(item.file)))
@@ -157,7 +175,10 @@ export class PhotoLibrary {
     return { album: this.save(key, applyPatch(album, patch)) }
   }
   async image(key: string, id: string, small: boolean): Promise<string | null> {
-    const file = this.load(key).items.find((item) => item.id === id)?.file
+    const album = this.load(key)
+    const file = album.source
+      ? await folderFile(album.source, id)
+      : album.items.find((item) => item.id === id)?.file
     if (!file) return null
     if (small && this.thumbnail) {
       if (!(await inspect(file, false).catch(() => undefined))) return null
