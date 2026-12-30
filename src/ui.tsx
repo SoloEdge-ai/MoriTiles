@@ -5,6 +5,9 @@ import { Today } from './day/today'
 import { INBOX } from './model'
 import './widget.css'
 import './weather-card.css'
+import './photos/photos.css'
+import type { PhotoRequest, PhotoResult } from './photos/model'
+import { PhotoEditor } from './photos/editor'
 import './ui/task-row.css'
 import './ui/controls.css'
 import { useEffect, useState } from 'react'
@@ -38,6 +41,9 @@ declare global {
   interface Window {
     mori: {
       read: () => Promise<View>
+      photos: (request: PhotoRequest) => Promise<PhotoResult>
+      photoImage: (cardId: string, id: string, thumbnail: boolean) => Promise<string | null>
+      onPhotos: (fn: (id: string) => void) => () => void
       weather: (request: WeatherRequest) => Promise<WeatherState>
       resize: (request: ResizeMessage) => void
       integrate: (request: Integration) => Promise<ConnectionResult>
@@ -151,6 +157,8 @@ function App() {
       <X size={15} />
     </button>
   )
+  if (view.editor?.type === 'photos')
+    return <PhotoEditor cardId={view.editor.cardId} t={t} close={() => window.close()} />
   if (view.editor)
     return (
       <Editor

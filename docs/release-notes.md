@@ -1,3 +1,9 @@
+## Photo walls
+
+- Add a **Photo wall** in **Desktop widgets** and select multiple local images. The default interval is 30 seconds.
+- Hover to pause, resume or step through photos. Open **Manage photos** to arrange the gallery, change the interval, shuffle or switch between filling the frame and showing the entire photo.
+- Each wall remembers its own choices. Keep original files in place. Removing images from a wall leaves the originals intact. MCP can manage the card layout while the photo collection stays private.
+
 ## Restore desktop widgets at Windows sign-in
 
 - MoriTiles now starts at Windows sign-in by default and restores visible cards without opening the manager.
