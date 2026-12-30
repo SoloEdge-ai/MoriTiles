@@ -1,3 +1,9 @@
+## Adjust each photo on the wall
+
+- In **Fill frame**, hold the left mouse button on the image for 0.3 seconds and drag. Scroll to zoom around the pointer up to 4×. Double-click to recenter and reset zoom.
+- Playback waits while you adjust the image. Drag the top strip to move the wall or an edge to resize it.
+- Each wall remembers framing per image, including ordinary file renames in the original directory. Changes leave the source image intact.
+
 ## Keep a photo wall in sync with a folder
 
 - Select **Choose folder** on a blank photo wall or in **Manage photos**. The slideshow follows additions, deletions, renames and replacements in that folder, including changes made while MoriTiles was closed.

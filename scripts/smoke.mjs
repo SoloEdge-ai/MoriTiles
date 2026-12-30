@@ -227,7 +227,7 @@ try {
     assert.equal(view.widgets.find((w) => w.id === 'gallery')?.kind, 'photos')
     assert.doesNotMatch(
       JSON.stringify(view),
-      /Test Harbor|sample-slide-|linked-slide-|synthetic-photo-folder|data:image|"(?:album|albumKey|items|interval|shuffle|paused|filePath|folder)"/,
+      /Test Harbor|sample-slide-|linked-slide-|synthetic-photo-folder|data:image|"(?:album|albumKey|items|interval|shuffle|paused|filePath|folder|framing|digest|stamp)"/,
     )
   }
   await write.close()

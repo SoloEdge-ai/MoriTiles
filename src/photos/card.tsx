@@ -13,14 +13,14 @@ import type { Translate } from '../ui/primitives'
 import type { Album } from './model'
 import { useAlbum } from './use-album'
 import { PhotoSources } from './sources'
+import { PhotoFrame, type Slide } from './photo-frame'
 
 type Props = { cardId: string; t: Translate; suspended: boolean; manage: () => void }
-type Frame = { id: string; src: string }
 
 function useSlides(cardId: string, album: Album | undefined, suspended: boolean) {
   const [choice, choose] = useState<{ anchor?: string; id: string }>()
   const [missing, mark] = useState<{ album: Album; ids: Set<string> }>()
-  const [frames, display] = useState<Frame[]>([])
+  const [frames, display] = useState<Slide[]>([])
   const ids = useMemo(
     () =>
       album?.items.map((item) => item.id).filter((id) => missing?.album !== album || !missing.ids.has(id)) ??
@@ -29,7 +29,8 @@ function useSlides(cardId: string, album: Album | undefined, suspended: boolean)
   )
   // A folder rescan can update the list without changing the user's selection.
   const anchorRemoved = choice?.anchor && choice.anchor !== album?.current && !ids.includes(choice.anchor)
-  const keepChoice = choice && (choice.anchor === album?.current || anchorRemoved) && ids.includes(choice.id)
+  const keepChoice =
+    choice && !album?.paused && (choice.anchor === album?.current || anchorRemoved) && ids.includes(choice.id)
   const selected = keepChoice ? choice.id : album?.current
   useEffect(() => {
     if (choice && !keepChoice) choose(undefined)
@@ -66,7 +67,11 @@ function useSlides(cardId: string, album: Album | undefined, suspended: boolean)
         const image = new Image()
         image.src = src
         await image.decode()
-        if (!disposed) display((prev) => [...prev.filter((item) => item.id === active), { id: target, src }])
+        if (!disposed)
+          display((prev) => [
+            ...prev.filter((item) => item.id === active),
+            { id: target, src, width: image.naturalWidth, height: image.naturalHeight },
+          ])
       } catch {
         if (!disposed) skip(target)
       }
@@ -105,7 +110,12 @@ function useSlides(cardId: string, album: Album | undefined, suspended: boolean)
 export function PhotoCard({ cardId, t, suspended, manage }: Props) {
   const source = useAlbum(cardId, t)
   const { album, busy, notice, update } = source
-  const { frames, ids, index, finishFade, target, step } = useSlides(cardId, album, suspended || busy)
+  const [adjusting, setAdjusting] = useState(false)
+  const { frames, ids, index, finishFade, target, step } = useSlides(
+    cardId,
+    album,
+    suspended || busy || adjusting,
+  )
   const previous = t('Previous photo', '上一张')
   const next = t('Next photo', '下一张')
   const pause = album?.paused ? t('Resume slideshow', '继续播放') : t('Pause slideshow', '暂停播放')
@@ -122,18 +132,20 @@ export function PhotoCard({ cardId, t, suspended, manage }: Props) {
     <div className={'photo-wall' + (empty ? ' photo-empty' : '')} aria-label={t('Photo wall', '图片墙')}>
       <div className="photo-drag drag" />
       {target &&
-        frames.map(({ id, src }, i) => {
+        frames.map((image, i) => {
           const current = i === frames.length - 1
           return (
-            <img
-              key={id}
-              className={'photo-frame' + (current ? ' front' : '')}
-              data-photo-stage={current ? id : undefined}
-              onAnimationEnd={current ? finishFade : undefined}
-              src={src}
-              alt=""
-              draggable={false}
-              style={{ objectFit: album?.fit }}
+            <PhotoFrame
+              key={image.id}
+              image={image}
+              current={current}
+              interactive={current && target === image.id && !suspended}
+              fit={album?.fit ?? 'cover'}
+              framing={album?.items.find((item) => item.id === image.id)?.framing}
+              save={source.saveFrame}
+              adjusting={setAdjusting}
+              finishFade={finishFade}
+              t={t}
             />
           )
         })}

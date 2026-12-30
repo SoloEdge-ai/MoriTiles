@@ -2,12 +2,14 @@ import { randomUUID } from 'node:crypto'
 import { lstat, readdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { z } from 'zod'
-import { inspect, localPath, supported } from './files'
+import { fileStamp, inspect, localPath, supported } from './files'
+import { fileKey, identify, savedFrame } from './photo-identity'
 
 const entry = z.strictObject({
   id: z.uuid(),
   name: z.string().refine((name) => name === basename(name) && name !== '.' && name !== '..'),
   stamp: z.string(),
+  frame: savedFrame.optional(),
 })
 export const folderSchema = z.strictObject({
   directory: z.string().refine(localPath),
@@ -28,9 +30,8 @@ export async function directoryStamp(directory: string) {
 
 async function readEntry(directory: string, name: string, old?: Entry): Promise<Entry | undefined> {
   const file = join(directory, name)
-  const info = await lstat(file, { bigint: true })
-  if (!info.isFile()) return
-  const stamp = [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(':')
+  const stamp = await fileStamp(file)
+  if (!stamp) return
   if (old?.stamp === stamp) return old
   if (await inspect(file, false)) return { name, stamp, id: randomUUID() }
 }
@@ -64,10 +65,39 @@ export async function scanFolder(
     items.every((item, i) => item === previous.items[i])
   )
     return previous
+  if (previous) await restoreFraming(directory, previous.items, items, active)
   const index = previous?.items.findIndex((item) => item.id === previous.current) ?? -1
   const selected = previous?.items[index]
-  const current = items.find((item) => item.name === selected?.name) ?? items[index] ?? items[0]
+  const current =
+    items.find((item) => item.id === selected?.id) ??
+    items.find((item) => item.name === selected?.name) ??
+    items[index] ??
+    items[0]
   return { directory, items, current: current?.id, unavailable: false }
+}
+
+async function restoreFraming(directory: string, previous: Entry[], items: Entry[], active: () => boolean) {
+  const retained = new Set(items.map((item) => item.id))
+  const candidates = new Map<string, Entry[]>()
+  for (const old of previous) {
+    if (!old.frame || retained.has(old.id)) continue
+    const key = fileKey(old.stamp)
+    candidates.set(key, [...(candidates.get(key) ?? []), old])
+  }
+  if (!candidates.size) return
+  const seen = new Set<string>()
+  for (const [i, item] of items.entries()) {
+    if (!active()) return
+    if (item.frame) continue
+    const matches = candidates.get(fileKey(item.stamp))
+    if (!matches) continue
+    const original = matches.length === 1 ? matches[0] : matches.find((entry) => entry.name === item.name)
+    if (!original?.frame || seen.has(original.id)) continue
+    const frame = await identify(join(directory, item.name), original.frame.view, original.frame, item.stamp)
+    if (!frame) continue
+    seen.add(original.id)
+    items[i] = { ...item, id: original.id, frame }
+  }
 }
 
 export async function folderFile(folder: Folder, id: string) {

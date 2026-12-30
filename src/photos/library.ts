@@ -9,24 +9,33 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { basename, join } from 'node:path'
-import { inspect, supported } from './files'
+import { fileStamp, inspect } from './files'
+import { identify, manualPhoto, publicPhoto, refreshManual, type FramedItem } from './photo-identity'
 import { folderFile, folderSchema, scanFolder } from './folder'
 import { z } from 'zod'
-import { albumSchema, emptyAlbum, type Album, type PhotoPatch, type PhotoResult } from './model'
+import {
+  albumSchema,
+  emptyAlbum,
+  framingSchema,
+  type Framing,
+  type Album,
+  type PhotoPatch,
+  type PhotoResult,
+} from './model'
 
 const stored = albumSchema.omit({ folder: true }).extend({
-  items: z.array(z.strictObject({ id: z.uuid(), file: z.string().refine(supported) })),
+  items: z.array(manualPhoto),
   source: folderSchema.optional(),
 })
 type Stored = z.infer<typeof stored>
 function expose(album: Stored): Album {
   const { source, ...manual } = album
-  if (!source) return { ...manual, items: manual.items.map(({ id }) => ({ id })) }
+  if (!source) return { ...manual, items: manual.items.map(publicPhoto) }
   return {
     ...manual,
     folder: { name: basename(source.directory), unavailable: source.unavailable },
     current: source.unavailable ? undefined : source.current,
-    items: source.unavailable ? [] : source.items.map(({ id }) => ({ id })),
+    items: source.unavailable ? [] : source.items.map(publicPhoto),
   }
 }
 const missing = (): PhotoResult => ({ error: 'missing', album: emptyAlbum() })
@@ -112,6 +121,39 @@ export class PhotoLibrary {
   folder(key: string) {
     return this.load(key).source?.directory
   }
+  hasManualFrames(key: string) {
+    return this.load(key).items.some((item) => !!item.frame)
+  }
+  async frame(
+    key: string,
+    revision: number,
+    id: string,
+    view: Framing | null,
+    active: () => boolean,
+  ): Promise<PhotoResult> {
+    if (!active()) return missing()
+    const album = this.load(key)
+    if (revision !== album.revision) return { album: expose(album), error: 'conflict' }
+    const { source } = album
+    const item = (source ?? album).items.find((entry) => entry.id === id)
+    if (!item || source?.unavailable || album.fit !== 'cover')
+      return { album: expose(album), error: 'failed' }
+    const file = 'file' in item ? item.file : await folderFile(source!, id)
+    if (!file) return missing()
+    const frame = view
+      ? await identify(file, framingSchema.parse(view), item.frame, 'stamp' in item ? item.stamp : undefined)
+      : undefined
+    if (!active()) return missing()
+    const latest = this.load(key)
+    if (latest !== album) return { album: expose(latest), error: 'conflict' }
+    if (view && !frame) return { album: expose(album), error: 'failed' }
+    if (!frame && !item.frame) return { album: expose(album) }
+    const replace = <T extends FramedItem>(entry: T) => (entry.id === id ? { ...entry, frame } : entry)
+    const updated = source
+      ? { ...album, source: { ...source, items: source.items.map(replace) } }
+      : { ...album, items: album.items.map(replace) }
+    return { album: this.save(key, updated) }
+  }
   async useFolder(
     key: string,
     revision: number,
@@ -139,7 +181,15 @@ export class PhotoLibrary {
     if (!active()) return missing()
     const album = this.load(key)
     const previous = album.source
-    if (!previous) return { album: expose(album) }
+    if (!previous) {
+      const items = await refreshManual(album.items, active)
+      if (!active()) return missing()
+      const latest = this.load(key)
+      if (latest !== album) return { album: expose(latest), error: 'conflict' }
+      if (items === album.items) return { album: expose(album) }
+      const index = album.items.findIndex((item) => item.id === album.current)
+      return { album: this.save(key, { ...album, items, current: items[index]?.id }) }
+    }
     const scanned = await scanFolder(previous.directory, previous, active)
     if (!active()) return missing()
     const latest = this.load(key)
@@ -176,10 +226,11 @@ export class PhotoLibrary {
   }
   async image(key: string, id: string, small: boolean): Promise<string | null> {
     const album = this.load(key)
-    const file = album.source
-      ? await folderFile(album.source, id)
-      : album.items.find((item) => item.id === id)?.file
+    const item = (album.source ?? album).items.find((item) => item.id === id)
+    if (!item) return null
+    const file = 'file' in item ? item.file : await folderFile(album.source!, id)
     if (!file) return null
+    if (item.frame && (await fileStamp(file)) !== item.frame.stamp) return null
     if (small && this.thumbnail) {
       if (!(await inspect(file, false).catch(() => undefined))) return null
       const thumb = await this.thumbnail(file).catch(() => null)

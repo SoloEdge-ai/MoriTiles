@@ -17,6 +17,8 @@ An AI-assisted personal workspace with local tasks, independent desktop cards an
 
 To follow a local folder, choose **Choose folder** on a blank wall or in **Manage photos**. The wall plays images at the top level in natural filename order. Adding, replacing, renaming or deleting a file updates the slideshow automatically. Empty folders work too. Each wall follows one folder at a time. Use **Change folder** to switch or **Disconnect folder** to return to the previous manual selection.
 
+With **Fill frame** selected, hold the left mouse button on the image for 0.3 seconds and drag to reposition it. Scroll to zoom up to 4× around the pointer. Double-click to reset. The top strip moves the wall and the edges resize it. With the photo focused, use the arrow keys to pan, + and − to zoom, and 0 to reset. Framing is saved per photo and follows a regular rename in the same directory. Moving a file to another folder or changing its contents may reset the framing.
+
 Photo walls link to the original files. Removing a photo from a wall or disconnecting a folder leaves the originals intact. Supported formats include JPEG, PNG, WebP, GIF and BMP up to 40 MiB per file. See [photo storage and privacy](docs/architecture.md#photo-walls).
 
 Weather data comes from [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), with city search based on [GeoNames](https://www.geonames.org/). The free weather service is for non-commercial use. See [data and privacy](docs/architecture.md#weather-and-clock).

@@ -15,7 +15,7 @@ import { root, testing } from '../storage'
 import type { Workspace } from '../workspace'
 import { PhotoLibrary } from './library'
 import { formats } from './files'
-import { FolderMonitor } from './monitor'
+import { FolderMonitor, ManualMonitor } from './monitor'
 import { photoRequest, imageRequest, emptyAlbum, type PhotoResult } from './model'
 
 type Translate = (en: string, zh: string) => string
@@ -55,7 +55,7 @@ export class PhotoController {
     return thumbnail.isEmpty() ? null : thumbnail.toDataURL()
   })
   private readonly editors = new Map<string, BrowserWindow>()
-  private readonly monitors = new Map<string, FolderMonitor>()
+  private readonly monitors = new Map<string, FolderMonitor | ManualMonitor>()
   private keys = new Map<string, string>()
   private readonly readers: Array<() => void> = []
   private reading = 0
@@ -111,18 +111,23 @@ export class PhotoController {
   private monitor(cardId: string, key: string) {
     const directory = this.library.folder(key)
     const old = this.monitors.get(cardId)
-    if (old?.directory === directory) return
+    const manual = !directory && this.library.hasManualFrames(key)
+    if (old && old.directory === directory && (manual || directory)) return
     old?.close()
     this.monitors.delete(cardId)
-    if (!directory) return
-    const active = () => this.keys.get(cardId) === key && this.monitors.get(cardId) === monitor
-    const monitor: FolderMonitor = new FolderMonitor(directory, async () => {
+    if (!directory && !manual) return
+    const active = (): boolean => this.keys.get(cardId) === key && this.monitors.get(cardId) === monitor
+    const reconcile = async () => {
       const revision = this.library.read(key).revision
       const result = await this.library.refresh(key, active)
       if (!active() || result.error) return false
-      if (result.album.revision !== revision) this.notify(cardId)
+      if (result.album.revision !== revision) {
+        this.notify(cardId)
+        if (!directory) this.monitor(cardId, key)
+      }
       return !result.album.folder?.unavailable
-    })
+    }
+    const monitor = directory ? new FolderMonitor(directory, reconcile) : new ManualMonitor(reconcile)
     this.monitors.set(cardId, monitor)
   }
 
@@ -178,7 +183,10 @@ export class PhotoController {
       const active = () =>
         this.keys.get(cardId) === key && !win.isDestroyed() && this.owner(event, cardId) === win
       let result: PhotoResult
-      if (request.action === 'folder') {
+      if (request.action === 'frame') {
+        if (win !== this.cards.get(cardId)) return missing
+        result = await this.library.frame(key, request.revision, request.id, request.framing, active)
+      } else if (request.action === 'folder') {
         const directory = await chooseFolder(win, this.tr)
         if (!active() || this.workspace.photoBindings().current.get(cardId) !== key) return missing
         if (!directory) return { album: this.library.read(key) }
@@ -195,7 +203,7 @@ export class PhotoController {
       }
       if (!active()) return missing
       if (!result.error && album.revision !== result.album.revision) {
-        if (request.action === 'folder' || request.action === 'detach') this.monitor(cardId, key)
+        this.monitor(cardId, key)
         this.notify(cardId)
       }
       return result
