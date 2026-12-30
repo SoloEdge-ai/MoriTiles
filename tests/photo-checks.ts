@@ -69,6 +69,94 @@ async function closeEditor(win: BrowserWindow, editor: BrowserWindow) {
 
 const read = "window.mori.photos({cardId:'gallery',action:'read'}).then(r=>r.album)"
 const stage = selector('[data-photo-stage]')
+const adjustment = selector('[data-photo-adjust]')
+const activeFrame = read + '.then(a=>a.items.find(item=>item.id===a.current)?.framing)'
+async function setPlayback(win: BrowserWindow, patch: Record<string, unknown>) {
+  const failed = await win.webContents.executeJavaScript(`${read}.then(a=>window.mori.photos({
+    cardId:'gallery',action:'update',revision:a.revision,patch:${JSON.stringify(patch)}
+  })).then(r=>r.error)`)
+  if (failed) throw Error('Failed to set test playback')
+}
+
+async function checkFraming(win: BrowserWindow) {
+  const run = (script: string) => win.webContents.executeJavaScript(script)
+  const initial = win.getBounds()
+  await waitFor(() => run(`!!${adjustment}`), 'Missing framing control in fill mode')
+  const point = await run(`(()=>{
+    const control=${adjustment}
+    const box=control.getBoundingClientRect()
+    const x=box.left+28, y=box.top+7
+    return document.elementFromPoint(x,y)===control && {x,y}
+  })()`)
+  if (!point) throw Error('Covered framing control')
+  const fire = (name: string, dy = 0) =>
+    run(`${adjustment}.dispatchEvent(new PointerEvent('${name}',{
+    bubbles:true,pointerId:1,pointerType:'mouse',button:0,buttons:1,clientX:${point.x},clientY:${point.y + dy}
+  }))`)
+  await fire('pointerdown')
+  await fire('pointermove', 27)
+  await fire('pointerup', 27)
+  if (await run(activeFrame)) throw Error('Short drag changed framing')
+  await fire('pointerdown')
+  await waitFor(() => run(`${adjustment}?.classList.contains('panning')`), 'Long press failed')
+  await fire('pointermove', 400)
+  await fire('pointerup', 400)
+  await waitFor(() => run(activeFrame + '.then(f=>f?.y<0.5 && f.zoom===1)'), 'Drag did not save framing')
+  await waitFor(
+    () => run(`${stage}.getBoundingClientRect().top===${stage}.parentElement.getBoundingClientRect().top`),
+    'Pan exposed an edge',
+  )
+  await run(
+    `${adjustment}.dispatchEvent(new WheelEvent('wheel',{bubbles:true,deltaY:-120,clientX:${point.x},clientY:${point.y}}))`,
+  )
+  await waitFor(() => run(activeFrame + '.then(f=>f?.zoom>1)'), 'Wheel did not save zoom')
+  const saved = await run(activeFrame)
+  const before = await slide(win)
+  await activate(win, '[data-photo-next]')
+  const other = await slide(win, before)
+  if (await run(activeFrame)) throw Error('Framing leaked into the next slide')
+  await activate(win, '[data-photo-prev]')
+  if (
+    (await slide(win, other)) !== before ||
+    JSON.stringify(await run(activeFrame)) !== JSON.stringify(saved)
+  )
+    throw Error('Framing was not restored')
+  await waitFor(
+    () => run(`${stage}.offsetWidth>${stage}.parentElement.clientWidth`),
+    'Restored zoom was not applied',
+  )
+  await fire('pointerdown')
+  await waitFor(
+    () => run(`${adjustment}?.classList.contains('panning')`),
+    'Long press not available after navigation',
+  )
+  await fire('pointermove', -30)
+  await fire('pointercancel')
+  if (JSON.stringify(await run(activeFrame)) !== JSON.stringify(saved))
+    throw Error('Canceled edit changed the album')
+  await run(`${adjustment}.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))`)
+  await waitFor(() => run(activeFrame + '.then(f=>!f)'), 'Reset did not clear framing')
+  await setPlayback(win, { paused: false, interval: 1 })
+  await waitFor(
+    () => run(`${selector('[data-photo-toggle]')}.getAttribute('aria-pressed')==='false'`),
+    'Slideshow did not resume',
+  )
+  await fire('pointerdown')
+  await delay(1200)
+  if ((await run(`${stage}?.dataset.photoStage`)) !== before) throw Error('Slideshow advanced during a hold')
+  await fire('pointerup')
+  await slide(win, before)
+  await setPlayback(win, { current: before, paused: true, interval: 30 })
+  await waitFor(
+    () =>
+      run(
+        `${stage}?.dataset.photoStage==='${before}' && ${selector('[data-photo-toggle]')}.getAttribute('aria-pressed')==='true'`,
+      ),
+    'Could not restore paused slide',
+  )
+  if (JSON.stringify(initial) !== JSON.stringify(win.getBounds()))
+    throw Error('Photo drag moved or resized its window')
+}
 async function slide(win: BrowserWindow, previous?: string): Promise<string> {
   let current = ''
   await waitFor(async () => {
@@ -138,6 +226,7 @@ export async function checkPhotos(win: BrowserWindow, unrelated: BrowserWindow, 
     () => page.executeJavaScript(`${read}.then(a=>a.paused && a.items.length===3)`),
     'Pause failed',
   )
+  await checkFraming(win)
   await activate(win, '[data-photo-next]')
   const second = await slide(win, first)
   await activate(win, '[data-photo-prev]')
@@ -169,7 +258,7 @@ export async function checkPhotos(win: BrowserWindow, unrelated: BrowserWindow, 
     fit.dispatchEvent(new Event('change',{bubbles:true}))
   })()`)
   await waitFor(
-    () => page.executeJavaScript(`${stage}?.style.objectFit==='contain'`),
+    () => page.executeJavaScript(`${stage}?.style.objectFit==='contain' && !${adjustment}`),
     'Photo fit did not update on the card',
   )
   await activate(editor, '[data-photo-shuffle]')
@@ -261,6 +350,19 @@ export async function checkFolder(win: BrowserWindow, ws: Workspace) {
   renameSync(folder + '-offline', folder)
   await folderCount(win, 1)
   await slide(win)
+  await setPlayback(win, { fit: 'cover' })
+  await waitFor(() => page.executeJavaScript(`!!${adjustment}`), 'Folder framing control missing')
+  await page.executeJavaScript(
+    `${adjustment}.dispatchEvent(new KeyboardEvent('keydown',{key:'+',bubbles:true}))`,
+  )
+  await waitFor(() => page.executeJavaScript(activeFrame + '.then(f=>f?.zoom>1)'), 'Keyboard zoom failed')
+  const saved = await page.executeJavaScript(`${read}.then(a=>a.revision)`)
+  renameSync(second, join(folder, 'linked-slide-renamed.png'))
+  await waitFor(
+    () => page.executeJavaScript(`${read}.then(a=>a.revision>${saved} && a.items[0]?.framing?.zoom>1)`),
+    'Live rename lost the framing',
+  )
+  await setPlayback(win, { fit: 'contain' })
   if (ws.read().version !== revision) throw Error('Folder sync changed the workspace revision')
 }
 
@@ -269,6 +371,8 @@ export async function checkFolderRestart(win: BrowserWindow) {
   await slide(win)
   await folderCount(win, 2)
   await checkPhotoRestore(win)
+  if (!(await win.webContents.executeJavaScript(activeFrame + '.then(f=>f?.zoom>1)')))
+    throw Error('Restart lost renamed framing')
   const extra = join(folder, 'linked-slide-offline.png')
   unlinkSync(extra)
   await folderCount(win, 1)
@@ -282,7 +386,7 @@ export async function checkFolderRestart(win: BrowserWindow) {
   await checkPhotoRestore(win)
   if (
     (await win.webContents.executeJavaScript(selection)) !== readFileSync(original, 'utf8') ||
-    !existsSync(join(folder, 'linked-slide-2.png'))
+    !existsSync(join(folder, 'linked-slide-renamed.png'))
   )
     throw Error('Disconnecting changed the manual selection or original files')
 }

@@ -32,6 +32,10 @@ The native picker accepts individual files or one local directory per wall. Whil
 
 The desktop sorts direct regular files by natural filename order and skips subdirectories and symbolic links. It groups file system events into scans, checks directory availability every two seconds and periodically rescans to catch missed notifications. Unchanged files keep their IDs. Replacements receive new IDs to invalidate cached images. Losing access clears the display and schedules a retry. Startup reconciles changes made while offline. Detaching, removing a card or closing the app stops monitoring. A late scan cannot overwrite a newer selection.
 
+Each framed photo stores its focus point in normalized image coordinates and its zoom relative to the minimum cover scale. Resizing recomputes and clamps the visible rectangle. Dragging and wheel previews stay in the renderer until release or the end of a zoom gesture. The slideshow suspends during adjustments without changing the saved pause setting.
+
+Only framed images need a local SHA-256 digest. An unchanged file reuses its saved digest. After a rename, the desktop checks the device, file number and size before verifying the bytes of a candidate. Separate copies retain independent photo IDs. Manual albums check framed files in place and look for a missing file only in its original directory. The desktop never adds neighbors to a manual selection. Only the framing values and opaque photo ID reach the photo renderer. File identifiers and digests stay in the private album.
+
 ## Weather and clock
 
 Only weather card windows can invoke weather requests. A new card makes no network requests until the user searches or chooses a city. Each card can use a different city. Search terms go to [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api). After selection, the [forecast endpoint](https://open-meteo.com/en/docs) receives coordinates rounded to two decimals and returns current conditions and the city's daily high and low. Temperatures are rounded to whole degrees Celsius. The service is subject to [Open-Meteo's free non-commercial terms](https://open-meteo.com/en/terms).

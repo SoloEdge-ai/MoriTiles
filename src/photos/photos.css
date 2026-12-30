@@ -13,12 +13,49 @@
     url(./forest.png) center 58% / cover;
 }
 .photo-drag,
+.photo-viewport,
 .photo-frame {
   position: absolute;
   inset: 0;
 }
 .photo-drag {
   height: 46px;
+}
+.photo-viewport {
+  overflow: hidden;
+  pointer-events: none;
+}
+.photo-adjust {
+  position: absolute;
+  inset: 46px 0 0;
+  -webkit-app-region: no-drag;
+  touch-action: none;
+  pointer-events: auto;
+  user-select: none;
+  cursor: grab;
+}
+.photo-adjust:focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: -4px;
+}
+.photo-adjust.panning {
+  cursor: grabbing;
+}
+.widget.photos:has(.panning) :is(.photo-transport, .photo-manage, .ellipsis) {
+  opacity: 0;
+  pointer-events: none;
+}
+.photo-zoom {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 18px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  background: #142a20c9;
+  color: var(--paper);
 }
 .photo-frame {
   width: 100%;

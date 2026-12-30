@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Translate } from '../ui/primitives'
-import type { Album, PhotoPatch, PhotoResult } from './model'
+import type { Album, Framing, PhotoPatch, PhotoResult } from './model'
 
 export function useAlbum(cardId: string, t: Translate) {
   const [album, setAlbum] = useState<Album>()
@@ -36,7 +36,9 @@ export function useAlbum(cardId: string, t: Translate) {
   }, [cardId, accept])
 
   // Blurring the interval and clicking another control can commit two edits in one turn.
-  async function submit(change: PhotoPatch | 'add' | 'folder' | 'detach') {
+  async function submit(
+    change: PhotoPatch | { id: string; framing: Framing | null } | 'add' | 'folder' | 'detach',
+  ) {
     if (!album) return
     const previous = queue.current ?? Promise.resolve(album.revision)
     const current = previous
@@ -44,7 +46,9 @@ export function useAlbum(cardId: string, t: Translate) {
         if (revision === null) return null
         const result = await window.mori.photos(
           typeof change !== 'string'
-            ? { cardId, action: 'update', revision, patch: change }
+            ? 'framing' in change
+              ? { cardId, action: 'frame', revision, ...change }
+              : { cardId, action: 'update', revision, patch: change }
             : change === 'add'
               ? { cardId, action: change }
               : { cardId, action: change, revision },
@@ -87,6 +91,7 @@ export function useAlbum(cardId: string, t: Translate) {
     busy,
     notice,
     update: (patch: PhotoPatch) => submit(patch),
+    saveFrame: (id: string, framing: Framing | null) => submit({ id, framing }),
     add: () => submit('add'),
     chooseFolder: () => submit('folder'),
     detach: () => submit('detach'),

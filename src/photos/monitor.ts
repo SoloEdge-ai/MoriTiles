@@ -1,6 +1,32 @@
 import { watch, type FSWatcher } from 'node:fs'
 import { directoryStamp } from './folder'
 
+// Manual albums track only explicitly framed files, without subscribing to
+// events for every directory containing a selection.
+export class ManualMonitor {
+  readonly directory = undefined
+  private timer?: NodeJS.Timeout
+  private stopped = false
+  constructor(private readonly reconcile: () => Promise<boolean>) {
+    this.schedule(0)
+  }
+  private schedule(ms: number) {
+    this.timer = setTimeout(async () => {
+      try {
+        await this.reconcile()
+      } catch {
+        // Retry if a file is still being written or the volume is offline.
+      }
+      if (!this.stopped) this.schedule(3000)
+    }, ms)
+    this.timer.unref()
+  }
+  close() {
+    this.stopped = true
+    clearTimeout(this.timer)
+  }
+}
+
 // Coalesce file-copy bursts. A lightweight directory check also detects moves
 // or remounts that invalidate a native watcher without delivering an event.
 export class FolderMonitor {
