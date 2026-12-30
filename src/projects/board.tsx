@@ -1,6 +1,6 @@
 import type { TaskPatch } from '../actions'
 import { useState, type DragEvent } from 'react'
-import { statuses, type Status, type Todo } from '../model'
+import { boardStatuses, statuses, type Status, type Todo } from '../model'
 import { Completion, type TaskContext } from '../ui/task-row'
 import { taskKey, type Group } from './planning'
 import { stageLabels, taskHint } from './task-text'
@@ -28,7 +28,7 @@ export function Board({ groups, context, update }: Props) {
   }
   return (
     <div className="board">
-      {statuses.map((stage) => {
+      {boardStatuses.map((stage) => {
         const cards = items.filter((c) => c.item.status === stage)
         return (
           <section

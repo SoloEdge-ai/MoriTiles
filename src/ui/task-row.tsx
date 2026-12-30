@@ -1,4 +1,4 @@
-import { Check, Flag } from 'lucide-react'
+import { Check, Flag, RotateCcw } from 'lucide-react'
 import type { Todo } from '../model'
 import { taskHint } from '../projects/task-text'
 import type { Translate } from './primitives'
@@ -12,6 +12,17 @@ type RowProps = TaskContext & { item: Todo; project?: string; featured?: boolean
 
 export function Completion({ item, t, toggle }: { item: Todo; t: Translate; toggle: TaskActions['toggle'] }) {
   const done = item.status === 'done'
+  if (item.status === 'canceled')
+    return (
+      <button
+        className="restore-task"
+        title={t('Restore', '恢复')}
+        aria-label={t('Restore ', '恢复 ') + item.text}
+        onClick={() => toggle(item)}
+      >
+        <RotateCcw />
+      </button>
+    )
   return (
     <button
       className="tick"
@@ -44,7 +55,9 @@ export function TaskRow({ item, project, featured, today, t, edit, toggle }: Row
                 {project}
               </>
             )}
-            {doing && !item.review && !featured && <span className="ongoing">{t('In progress', '进行中')}</span>}
+            {doing && !item.review && !featured && (
+              <span className="ongoing">{t('In progress', '进行中')}</span>
+            )}
             {waiting && <span className="waiting">{t('Waiting', '等待中')}</span>}
             {hint && <span>{hint}</span>}
             {item.planned && !featured && (
@@ -56,7 +69,7 @@ export function TaskRow({ item, project, featured, today, t, edit, toggle }: Row
           </small>
         )}
       </button>
-      {item.due && (
+      {item.due && item.status !== 'canceled' && (
         <small title={t('Due ', '截止 ') + item.due} className={item.due < today && !done ? 'late' : ''}>
           <Flag size={12} />
           {short(item.due)} {item.dueTime}

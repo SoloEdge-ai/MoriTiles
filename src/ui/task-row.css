@@ -74,6 +74,10 @@
 .late {
   color: #a54726;
 }
+.task .restore-task {
+  flex: none;
+  padding: 3px;
+}
 .feature b {
   font-weight: 600;
   font-size: 16px;

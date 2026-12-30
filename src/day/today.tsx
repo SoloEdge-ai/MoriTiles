@@ -224,7 +224,7 @@ function Day({ s, context, act, addTask }: Props) {
               )}
             </>
           ) : (
-            (!!ordered.length || !!saved?.start) && (
+            (!!ordered.length || !!saved?.start || !!s.carryOver.length) && (
               <button className="primary" data-plan="" onClick={() => revise(input)}>
                 <ListOrdered />
                 {saved ? t('Edit plan', '调整计划') : t('Plan today', '安排今天')}
@@ -301,7 +301,7 @@ function Day({ s, context, act, addTask }: Props) {
                 <Agenda s={s} context={context} act={act} plan={saved} now={now} running={!!active} />
               )}
               {extras.length > 0 && list(extras)}
-              {!ordered.length && !active && !saved?.sessions.length && (
+              {!ordered.length && !active && !saved?.sessions.length && !s.carryOver.length && (
                 <div className="empty">
                   {t('No tasks selected', '今天还没有选任务')}
                   <button onClick={addTask}>
@@ -314,11 +314,12 @@ function Day({ s, context, act, addTask }: Props) {
           )}
           <Choices
             s={s}
+            act={act}
             context={context}
             order={input.order}
             pick={(item) => select([...input.order, ref(item)])}
             update={draft ? select : undefined}
-            active={active?.date === s.date ? active.session : undefined}
+            active={!draft || active?.date === s.date ? active?.session : undefined}
           />
         </>
       )}

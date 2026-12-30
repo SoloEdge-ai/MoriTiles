@@ -3,7 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { Workspace } from '../src/workspace'
 import { testing } from '../src/storage'
 
-async function expect(win: BrowserWindow, expression: string, label: string) {
+export async function expect(win: BrowserWindow, expression: string, label: string) {
   if (!testing) throw Error('Expected a disposable workspace')
   for (let i = 0; i < 25; i++) {
     if (await win.webContents.executeJavaScript(expression)) return
@@ -11,12 +11,12 @@ async function expect(win: BrowserWindow, expression: string, label: string) {
   }
   throw Error(label)
 }
-async function activate(win: BrowserWindow, selector: string) {
+export async function activate(win: BrowserWindow, selector: string) {
   if (!testing) throw Error('Expected a disposable workspace')
   await win.webContents.executeJavaScript('document.querySelector(' + JSON.stringify(selector) + ').click()')
   await delay(65)
 }
-async function visible(win: BrowserWindow, selector: string, expected: number) {
+export async function visible(win: BrowserWindow, selector: string, expected: number) {
   await expect(
     win,
     `(() => {

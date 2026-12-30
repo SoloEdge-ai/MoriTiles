@@ -5,15 +5,34 @@ export function agenda(tasks: Todo[], date: string, plans: DayPlan[]) {
   const plan = plans.find((p) => p.date === date)
   const byId = new Map(tasks.map((t) => [taskKey(t), t]))
   const ordered = new Map<string, Todo>()
+  const listed = forDay(tasks, date)
+  // Keep overdue work visible even when a separate daily order exists.
+  for (const item of listed)
+    if (item.due && item.due < date && item.status !== 'done') ordered.set(taskKey(item), item)
   for (const item of plan?.order ?? []) {
     const key = taskKey(item)
     const t = byId.get(key)
     if (t && isActionable(t)) ordered.set(key, t)
   }
-  for (const t of forDay(tasks, date)) ordered.set(taskKey(t), t)
+  for (const t of listed) ordered.set(taskKey(t), t)
   for (const t of tasks)
     if (t.status === 'waiting' && t.followUp && t.followUp <= date) ordered.set(taskKey(t), t)
   return [...ordered.values()]
+}
+
+// Carry-over is a view of the original tasks, never a new work date or a reservation.
+export function carryOver(tasks: Todo[], date: string, today: Todo[]) {
+  const onAgenda = new Set(today.map(taskKey))
+  return tasks
+    .filter(
+      (item) => item.planned && item.planned < date && isActionable(item) && !onAgenda.has(taskKey(item)),
+    )
+    .sort(
+      (a, b) =>
+        Number(b.status === 'doing') - Number(a.status === 'doing') ||
+        b.planned!.localeCompare(a.planned!) ||
+        (a.due ?? '9999').localeCompare(b.due ?? '9999'),
+    )
 }
 
 // Keep an active session in front even if another one becomes due.

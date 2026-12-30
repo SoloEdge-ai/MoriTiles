@@ -5,6 +5,7 @@ import {
   INBOX,
   referenceUrl,
   statuses,
+  isClosed,
   type EditorTarget,
   type Snapshot,
   type Status,
@@ -274,7 +275,13 @@ export function Editor({ target, s, t, act, close, standalone, error }: Props) {
           return warn(t('Add a short entry with the link.', '请填写这条链接对应的进展。'))
         if (patch.progress?.url && !referenceUrl.safeParse(patch.progress.url).success)
           return warn(t('Use an HTTPS link without credentials.', '请使用不含账号密码的 HTTPS 链接。'))
-        if (original?.status === 'done' && patch.status && patch.progress)
+        if (
+          original &&
+          isClosed(original.status) &&
+          patch.status &&
+          !isClosed(patch.status) &&
+          patch.progress
+        )
           return warn(t('Reopen the task before adding progress.', '请先重新打开任务，再添加进展。'))
         ok = await act('task', { ...patch, expectedVersion })
       }

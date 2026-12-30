@@ -1,4 +1,4 @@
-import { INBOX, localDay, type Data, type Todo } from './model'
+import { INBOX, isClosed, localDay, type Data, type Todo } from './model'
 import type { TaskPatch } from './actions'
 import { isActionable, taskKey } from './day/plan'
 import { reconcile, settle } from './day/work'
@@ -50,7 +50,7 @@ export function editTask(data: Data, p: TaskPatch, now: Date) {
   if (!text) throw Error('New tasks require text')
   if (p.progress && p.expectedVersion === undefined)
     throw Error('Conflict: progress requires expectedVersion')
-  if (p.progress && old?.status === 'done' && p.status && p.status !== 'done')
+  if (p.progress && old && isClosed(old.status) && p.status && !isClosed(p.status))
     throw Error('Reopen the task separately before reporting new work')
   const status = p.status ?? old?.status ?? 'todo'
   const task: Todo = {
@@ -61,7 +61,7 @@ export function editTask(data: Data, p: TaskPatch, now: Date) {
     status,
   }
   if (old && old.status !== status) {
-    if (status === 'done') task.resumeStatus = old.status === 'done' ? 'todo' : old.status
+    if (isClosed(status)) task.resumeStatus = isClosed(old.status) ? (old.resumeStatus ?? 'todo') : old.status
     else {
       delete task.resumeStatus
       if (status !== 'doing') delete task.review
@@ -105,9 +105,10 @@ export function editTask(data: Data, p: TaskPatch, now: Date) {
   for (const plan of data.plans) {
     const match = (item: { projectId: string; id: string }) => taskKey(item) === key
     const movedDay = !!old && old.planned !== task.planned && old.planned === plan.date
-    const remove = plan.date >= today && (movedDay || !isActionable(task))
+    const stop = !isActionable(task) || (movedDay && plan.date >= today)
+    const remove = plan.date >= today && stop
     for (const session of plan.sessions) {
-      if (match(session) && session.startedAt && !session.finishedAt && (movedDay || !isActionable(task))) {
+      if (match(session) && session.startedAt && !session.finishedAt && stop) {
         settle(task, session, now)
         if (p.estimate !== undefined) task.estimate = p.estimate ?? undefined
       }

@@ -1,3 +1,10 @@
+## Review unfinished tasks in Today
+
+- Find **Earlier plans** on the Today card and in the manager. Expand the count to see older work. Today's progress and time slots stay unchanged until you select tasks.
+- Check off an item, add it to Today, pick a new date or choose **Later** to clear the planned date. Deadlines and project membership stay intact.
+- Cancel work you no longer need. Restore it from **Canceled** in the project or inbox list.
+- Workspace agents can read `carryOver` separately from `today` when helping plan the day.
+
 ## Adjust each photo on the wall
 
 - In **Fill frame**, hold the left mouse button on the image for 0.3 seconds and drag. Scroll to zoom around the pointer up to 4×. Double-click to recenter and reset zoom.
