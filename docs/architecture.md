@@ -24,6 +24,14 @@ Electron display IDs identify monitors. Each home and current target uses DIP re
 
 Windows cards are ordinary non-topmost windows until summoned. They do not attach to the Explorer desktop. Win+D, shell restarts, physical hotplug, mixed DPI, focus behavior, Wayland window positioning and macOS spaces still need device testing. No screenshots or other apps' content are used to inspect a layout.
 
+## Windows session lifecycle
+
+The desktop treats a Windows shutdown, restart or sign-out query as a request for an immediate answer. Every window, including a child editor, shares the same lifetime. Queries pause background polling and reminders without closing windows or writing to disk. A canceled request resumes ordinary desktop behavior. Only a confirmed session end runs synchronous cleanup, once across all windows. It cancels downloads and weather requests, stops timers and folder monitors, releases the shortcut and tray, and closes the workspace. Electron then terminates its renderers. Staged updates can launch on ordinary quit only.
+
+Display samples, live geometry and removal of the live marker skip a busy SQLite writer. The next poll retries display publication and the next heartbeat refreshes the geometry. A skipped disconnect expires within six seconds. Normal edits retain their transaction and lock timeout. The latest session outcome replaces `last-session.json` in the local data directory. It contains a timestamp, query count, outcome, elapsed and cleanup times, and a cleanup failure count. Elapsed time includes time spent waiting for Windows to decide. No task data or paths are recorded.
+
+For a repeatable Windows resource check, build the app and run `node scripts/measure-desktop.mjs`. It starts a disposable profile with synthetic displays, no manager, hardware acceleration disabled and 0, 1, 6, 12 and 20 hidden clocks. Each step warms up for 2.5 seconds and samples the desktop process tree for five seconds. The output reports private memory in MiB and CPU time as a percentage of total logical processor capacity. It excludes MCP clients. Compare runs under similar conditions. Visible windows, photo decoding and GPU activity can change these results.
+
 ## Photo walls
 
 Each photo wall has a private random album key. The workspace retains this key through layout changes and undo. Public snapshots omit it. Recreating a removed widget with the same ID starts a fresh album. The desktop removes orphaned album metadata after the corresponding workspace undo expires.

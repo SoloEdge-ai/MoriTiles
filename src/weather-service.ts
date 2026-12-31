@@ -46,6 +46,9 @@ export class WeatherService {
     this.active.get(id)?.abort()
     this.active.delete(id)
   }
+  close() {
+    for (const id of this.active.keys()) this.cancel(id)
+  }
   retain(ids: Set<string>) {
     for (const id of this.active.keys()) if (!ids.has(id)) this.cancel(id)
     const cards = this.data.cards.filter((c) => ids.has(c.id))

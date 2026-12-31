@@ -1,3 +1,9 @@
+## Faster Windows session handling
+
+- MoriTiles responds to shutdown, restart and sign-out requests without waiting for each card to close. Canceling the request keeps the desktop available.
+- During confirmed shutdown, the desktop stops background work and skips update installation. The saved card layout remains available at the next login.
+- Display measurements now skip busy database writes and retry later. Task and layout edits retain their normal save behavior.
+
 ## Review unfinished tasks in Today
 
 - Find **Earlier plans** on the Today card and in the manager. Expand the count to see older work. Today's progress and time slots stay unchanged until you select tasks.
