@@ -20,6 +20,22 @@ function fixture(t: TestContext, api: WeatherSource = source) {
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   return { dir, service: new WeatherService(dir, api) }
 }
+test('closing the desktop cancels weather requests across all windows', async (t) => {
+  const signals: AbortSignal[] = []
+  const { service } = fixture(t, {
+    ...source,
+    search: (_query, _language, signal) =>
+      new Promise((resolve) => {
+        signals.push(signal)
+        signal.addEventListener('abort', () => resolve([a]), { once: true })
+      }),
+  })
+  const results = ['one', 'two'].map((id) => service.run(id, { action: 'search', query: 'test' }, 'en', yes))
+  service.close()
+  assert.equal(signals.length, 2)
+  assert.ok(signals.every((s) => s.aborted))
+  for (const result of await Promise.all(results)) assert.equal(result.results, undefined)
+})
 test('weather is opt-in, isolated per card and still readable after an offline restart', async (t) => {
   let calls = 0
   const { service, dir } = fixture(t, {

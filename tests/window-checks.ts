@@ -3,9 +3,9 @@ import { checkDay } from './day-checks'
 import { checkCarry } from './carry-checks'
 import { checkFolder, checkFolderRestart, checkPhotos, checkPhotoRestore } from './photo-checks'
 import { app, type BrowserWindow } from 'electron'
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { root } from '../src/storage'
+import { root, testing } from '../src/storage'
 import type { Workspace } from '../src/workspace'
 // Runs only with a temporary test profile. No tray, visible windows or real displays.
 export async function testRun(
@@ -17,11 +17,35 @@ export async function testRun(
   const deadline = Date.now() + 45000
   const pause = () => new Promise((done) => setTimeout(done, 180))
   try {
+    if (testing && !hub && process.argv.includes('--measure-desktop')) {
+      const { measure } = await import('./measure-desktop')
+      await measure(cards, ws, sync)
+      app.quit()
+      return
+    }
     if (process.argv.includes('--login')) {
       const visible = ws.read().widgets.filter((w) => w.target)
       if (hub || !visible.length || visible.some((w) => !cards.has(w.id)))
         throw Error('Silent login failed to restore cards')
       await checkFolderRestart(cards.get('gallery')!)
+      if (process.platform === 'win32') {
+        if (!testing) throw Error('Expected a disposable workspace')
+        // Deliver Electron events inside the fixture only. Never request an OS shutdown.
+        for (const win of cards.values()) {
+          if (!win.isWindowMessageHooked(0x16)) throw Error('Missing session cancellation hook')
+          win.emit('query-session-end', {
+            preventDefault: () => {
+              throw Error('Unexpected veto')
+            },
+          })
+        }
+        if (!ws.db.isOpen) throw Error('A query prematurely closed the workspace')
+        for (const win of cards.values()) win.emit('session-end')
+        if (ws.db.isOpen) throw Error('Session cleanup missed the workspace')
+        const log = JSON.parse(readFileSync(join(root, 'last-session.json'), 'utf8'))
+        if (log.outcome !== 'confirmed' || log.queries !== cards.size || log.failures)
+          throw Error('Session cleanup failed')
+      }
       writeFileSync(join(root, 'login-checked'), 'ok')
       app.quit()
       return
@@ -35,6 +59,8 @@ export async function testRun(
       if (!existsSync(join(root, 'ready'))) writeFileSync(join(root, 'ready'), 'ok')
       if (!existsSync(join(root, 'run-checks'))) continue
       const check = [hub, ...cards.values()]
+      if (process.platform === 'win32' && !hub.isWindowMessageHooked(0x16))
+        throw Error('Manager missing session cancellation hook')
       if (check.some((w) => w.webContents.isLoading())) continue
       const initial = ws.read()
       const projectWindow = cards.get('a')!

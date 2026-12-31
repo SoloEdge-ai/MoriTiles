@@ -10,6 +10,7 @@
 *.sqlite*
 *.db*
 preferences.json
+last-session.json
 weather.json
 *.mcpb
 /Backups/

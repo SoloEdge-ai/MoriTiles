@@ -270,9 +270,24 @@ try {
   assert.ok(existsSync(join(root, 'login-checked')))
   const restored = await call(again, 'desktop_read')
   assert.equal(restored.version, offline.version)
+  assert.equal(restored.live, false)
+  assert.deepEqual(restored.tasks, offline.tasks)
+  assert.deepEqual(restored.plans, offline.plans)
   assert.deepEqual(restored.widgets, offline.widgets)
+  if (process.platform === 'win32') {
+    const record = JSON.parse(readFileSync(join(root, 'last-session.json'), 'utf8'))
+    assert.deepEqual(Object.keys(record).sort(), [
+      'at',
+      'cleanupMs',
+      'elapsedMs',
+      'failures',
+      'outcome',
+      'queries',
+    ])
+    console.log('Windows session fixture, %d queries, %d ms cleanup', record.queries, record.cleanupMs)
+  }
   console.log(
-    'PASS: MCP, skills, permissions, small card controls, editors, project views, status sync, weather, photo playback and folder sync, layout, undo, restart and silent login.',
+    'PASS: MCP, skills, permissions, small card controls, editors, project views, status sync, weather, photo playback and folder sync, layout, undo, restart, silent login and session cleanup.',
   )
 } finally {
   clearTimeout(watchdog)

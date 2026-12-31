@@ -42,8 +42,10 @@ export function checked(input: unknown) {
   return p
 }
 
-async function download(path: string, limit: number) {
-  const response = await fetch(releases + path, { signal: AbortSignal.timeout(180000) })
+async function download(path: string, limit: number, lifetime: AbortSignal) {
+  const response = await fetch(releases + path, {
+    signal: AbortSignal.any([lifetime, AbortSignal.timeout(180000)]),
+  })
   if (!response.ok || !response.body) throw new Error('Unavailable')
   const reader = response.body.getReader()
   const parts: Uint8Array[] = []
@@ -61,6 +63,7 @@ async function download(path: string, limit: number) {
   return Buffer.concat(parts)
 }
 export class Updater {
+  private lifetime = new AbortController()
   status: Update = { state: 'idle' }
   private candidate?: Package
   private staged?: string
@@ -71,8 +74,12 @@ export class Updater {
     readonly notify: () => void,
   ) {}
   private set(state: Update['state']) {
+    if (this.lifetime.signal.aborted) return
     this.status = { state, version: this.candidate?.version }
     this.notify()
+  }
+  close() {
+    this.lifetime.abort()
   }
   async check() {
     if (
@@ -83,9 +90,9 @@ export class Updater {
       return
     this.set('checking')
     try {
-      const p = checked(
-        JSON.parse((await download('latest/download/MoriTiles-update.yaml', 8192)).toString('utf8')),
-      )
+      const manifest = await download('latest/download/MoriTiles-update.yaml', 8192, this.lifetime.signal)
+      if (this.lifetime.signal.aborted) return
+      const p = checked(JSON.parse(manifest.toString('utf8')))
       if (!newer(p.version, this.current)) {
         this.set('latest')
         return
@@ -102,7 +109,8 @@ export class Updater {
     if (!p || this.status.state !== 'available') return
     this.set('downloading')
     try {
-      const bytes = await download('download/v' + p.version + '/' + p.file, p.bytes)
+      const bytes = await download('download/v' + p.version + '/' + p.file, p.bytes, this.lifetime.signal)
+      if (this.lifetime.signal.aborted) return
       if (!this.match(bytes, p)) throw new Error('Invalid package')
       const dir = join(this.root, 'Updates')
       mkdirSync(dir, { recursive: true })

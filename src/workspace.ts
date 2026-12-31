@@ -38,6 +38,7 @@ function requireState(value: unknown, message: string): asserts value {
 }
 type Row = { version: number; state: string; previous: string | null; undo: string | null }
 type Heartbeat = { version: number; topology: string; at: number; boxes: string }
+const writerTimeout = 5000
 
 export class Workspace {
   readonly db: DatabaseSync
@@ -60,7 +61,7 @@ export class Workspace {
     }
   }
   private initialize() {
-    this.db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;')
+    this.db.exec(`PRAGMA busy_timeout=${writerTimeout}; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;`)
     const schema = () => Number(this.db.prepare('PRAGMA user_version').get()?.user_version)
     requireState(schema() <= 2, 'A newer version of MoriTiles is required')
     if (schema() === 0) {
@@ -94,10 +95,29 @@ export class Workspace {
     )
     this.row()
   }
+  // These replaceable samples share the main thread with Windows session
+  // messages. Never queue behind a workspace edit for a live measurement.
+  private sample(write: () => void) {
+    this.db.exec('PRAGMA busy_timeout=0')
+    try {
+      write()
+      return true
+    } catch (error) {
+      // The low byte carries the SQLite primary result, even for extended errors.
+      const code = (error as { errcode?: number }).errcode
+      const primary = code === undefined ? undefined : code & 0xff
+      if (primary === 5 || primary === 6) return false // SQLITE_BUSY or SQLITE_LOCKED
+      throw error
+    } finally {
+      this.db.exec(`PRAGMA busy_timeout=${writerTimeout}`)
+    }
+  }
   // Only the desktop measures screens. Refresh the saved display geometry
   // independently of the user's workspace revision and undo history.
   publishDisplays(displays: Monitor[]) {
-    this.db.prepare('INSERT OR REPLACE INTO displays VALUES(1,?)').run(JSON.stringify(displays))
+    return this.sample(() =>
+      this.db.prepare('INSERT OR REPLACE INTO displays VALUES(1,?)').run(JSON.stringify(displays)),
+    )
   }
   private savedDisplays(): Monitor[] {
     const row = this.db.prepare('SELECT snapshot FROM displays WHERE id=1').get()
@@ -175,12 +195,14 @@ export class Workspace {
     return { current, retained }
   }
   report(version: number, topology: string, boxes: [string, Rect][]) {
-    this.db
-      .prepare('INSERT OR REPLACE INTO live VALUES(1,?,?,?,?)')
-      .run(version, topology, Date.now(), JSON.stringify(boxes))
+    return this.sample(() =>
+      this.db
+        .prepare('INSERT OR REPLACE INTO live VALUES(1,?,?,?,?)')
+        .run(version, topology, Date.now(), JSON.stringify(boxes)),
+    )
   }
   disconnect() {
-    this.db.exec('DELETE FROM live')
+    return this.sample(() => this.db.exec('DELETE FROM live'))
   }
   private save(row: Row, data: Data, undo = false) {
     const state = JSON.stringify(data)

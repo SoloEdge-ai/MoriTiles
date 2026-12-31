@@ -30,6 +30,7 @@ import { connect } from './connection'
 import { WeatherApi, weatherRequest } from './weather'
 import { WeatherService } from './weather-service'
 import { bindGeometry } from './card-geometry'
+import { DesktopLifetime, recordSession } from './desktop-lifetime'
 import { bindShortcut, defaultShortcut, shortcutPattern } from './shortcuts'
 import type { ConnectionResult } from './integrations'
 
@@ -61,8 +62,9 @@ const icon = join(__dirname, 'icon.png')
 let ws: Workspace
 let hub: BrowserWindow | undefined, tray: Tray | undefined
 const cards = new Map<string, BrowserWindow>()
-let quitting = false,
-  raised = false,
+let lifetime: DesktopLifetime
+let publishedTopology: string | undefined
+let raised = false,
   applying = false
 let last: Snapshot
 let updater: Updater
@@ -97,9 +99,11 @@ function loadPrefs(): Settings {
   }
 }
 function notify() {
+  if (lifetime.quitting) return
   for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed()) win.webContents.send('refresh')
 }
 function openHub() {
+  if (lifetime.quitting) return
   if (hub?.isDestroyed() || !hub) {
     hub = create()
     return
@@ -184,11 +188,6 @@ function create(id?: string, bounds?: Rect) {
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (e) => e.preventDefault())
-  // Windows can end a session without the usual before-quit event. Never
-  // interpret that as the user hiding a widget.
-  win.on('session-end', () => {
-    quitting = true
-  })
   if (!id && windows) win.on('focus', () => win.webContents.send('refresh'))
   win.webContents.on('before-input-event', (_, input) => {
     if (input.key === 'Escape' && raised) summon(false)
@@ -198,13 +197,13 @@ function create(id?: string, bounds?: Rect) {
   })
   if (id) {
     bindGeometry(win, id, {
-      active: () => !quitting && !applying && cards.get(id) === win,
+      active: () => !lifetime.paused && !applying && cards.get(id) === win,
       snapshot: () => last,
       reconcile: () => sync(true),
       commit: (patch) => ws.widget(patch),
     })
     win.on('close', (e) => {
-      if (!quitting && cards.has(id)) {
+      if (!lifetime.quitting && cards.has(id)) {
         e.preventDefault()
         ws.widget({ id, visible: false })
         sync(true)
@@ -212,7 +211,7 @@ function create(id?: string, bounds?: Rect) {
     })
   } else {
     win.on('close', (e) => {
-      if (!quitting && tray && process.platform === 'win32') {
+      if (!lifetime.quitting && tray && process.platform === 'win32') {
         e.preventDefault()
         win.hide()
         if (!toastShown && !cards.size) {
@@ -222,7 +221,7 @@ function create(id?: string, bounds?: Rect) {
           })
           toastShown = true
         }
-      } else if (!quitting) {
+      } else if (!lifetime.quitting) {
         e.preventDefault()
         app.quit()
       }
@@ -237,11 +236,11 @@ function create(id?: string, bounds?: Rect) {
   return win
 }
 function sync(force = false) {
-  if (quitting) return
+  if (lifetime.quitting) return
   const s = ws.read()
+  if (s.topology !== publishedTopology && ws.publishDisplays(s.displays)) publishedTopology = s.topology
   if (!force && last && s.version === last.version && s.date === last.date && s.topology === last.topology)
     return
-  if (s.topology !== last?.topology) ws.publishDisplays(s.displays)
   if (!last || s.version !== last.version) {
     photos.sync()
     try {
@@ -282,6 +281,7 @@ function sync(force = false) {
   notify()
 }
 function report() {
+  if (lifetime.paused) return
   const boxes: [string, Rect][] = []
   for (const [id, win] of cards) {
     const r = win.getBounds()
@@ -516,9 +516,42 @@ function desktop() {
       return e instanceof Error ? e.message : 'Unable to save changes'
     }
   })
+  const timers: NodeJS.Timeout[] = []
+  lifetime = new DesktopLifetime(
+    [
+      () => timers.forEach(clearInterval),
+      () => photos.close(),
+      () => weather.close(),
+      () => updater.close(),
+      () => globalShortcut.unregisterAll(),
+      () => ws.disconnect(),
+      () => ws.close(),
+      () => tray?.destroy(),
+    ],
+    () => {
+      if (
+        !testing &&
+        windows &&
+        (manualInstall || prefs.mode === 'automatic') &&
+        updater.status.state === 'ready'
+      ) {
+        try {
+          updater.install()
+        } catch {
+          /* Retain the current install on failure. */
+        }
+      }
+    },
+    (record) => recordSession(root, record),
+  )
+  // This also covers owned task and photo editors, including windows opened later.
+  if (windows) app.on('browser-window-created', (_, win) => lifetime.watch(win))
+  app.on('before-quit', () => lifetime.beforeQuit())
+  app.on('will-quit', () => lifetime.finish('quit'))
   sync(true)
   if (showManager(args, prefs.showManagerAtLogin)) openHub()
   const poll = setInterval(() => {
+    if (lifetime.paused) return
     try {
       sync()
     } catch {
@@ -527,7 +560,7 @@ function desktop() {
   }, 500)
   let alerted = ''
   const reminderTimer = setInterval(() => {
-    if (testing || !prefs.reminders || quitting || !Notification.isSupported()) return
+    if (testing || !prefs.reminders || lifetime.paused || !Notification.isSupported()) return
     const reminder = reminderAt(last, new Date())
     if (!reminder || alerted === reminder.key) return
     alerted = reminder.key
@@ -549,6 +582,7 @@ function desktop() {
       /* Expire stale measurements on failure. */
     }
   }, 2200)
+  timers.push(poll, beat, reminderTimer)
   powerMonitor.on('resume', () => sync(true))
   app.on('activate', openHub)
   app.on('second-instance', (_event, commandLine) => {
@@ -558,39 +592,12 @@ function desktop() {
     app.on('window-all-closed', () => {
       // The tray owns the lifetime of a silent login with zero visible cards.
     })
-  app.on('before-quit', () => {
-    quitting = true
-  })
-  app.on('will-quit', () => {
-    photos.close()
-    clearInterval(poll)
-    clearInterval(beat)
-    clearInterval(reminderTimer)
-    globalShortcut.unregisterAll()
-    try {
-      ws.disconnect()
-      ws.close()
-    } catch {}
-    tray?.destroy()
-    if (
-      !testing &&
-      windows &&
-      (manualInstall || prefs.mode === 'automatic') &&
-      updater.status.state === 'ready'
-    ) {
-      try {
-        updater.install()
-      } catch {
-        /* Retain the current install on failure. */
-      }
-    }
-  })
   if (!testing && windows) {
     const check = () => {
-      if (prefs.mode !== 'manual') void updater.check()
+      if (!lifetime.paused && prefs.mode !== 'manual') void updater.check()
     }
     check()
-    setInterval(check, 86400000)
+    timers.push(setInterval(check, 86400000))
   }
   if (testing) {
     const manager = hub

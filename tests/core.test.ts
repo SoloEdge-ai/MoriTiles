@@ -50,6 +50,30 @@ function fixture(t: import('node:test').TestContext) {
   return { db, other, screens, midnight: () => (day = new Date(2026, 8, 17)) }
 }
 
+test('a competing writer cannot stall desktop measurements or shutdown', (t) => {
+  const { db, other, screens } = fixture(t)
+  const { version, topology } = db.read()
+  const timeout = () => db.db.prepare('PRAGMA busy_timeout').get()
+  const initial = timeout()
+  other.db.exec('BEGIN IMMEDIATE')
+  try {
+    const start = performance.now()
+    assert.equal(db.report(version, topology, []), false)
+    assert.equal(db.publishDisplays(screens), false)
+    assert.equal(db.disconnect(), false)
+    assert.ok(performance.now() - start < 500)
+    assert.deepEqual(timeout(), initial)
+  } finally {
+    other.db.exec('ROLLBACK')
+  }
+  assert.equal(db.publishDisplays(screens), true)
+  assert.equal(db.report(version, topology, []), true)
+  assert.ok(other.read().live)
+  assert.equal(db.disconnect(), true)
+  assert.equal(other.read().live, false)
+  assert.equal(other.read().version, version)
+})
+
 test('projects without cards, task status changes and undo share one revision history', (t) => {
   const { db, other } = fixture(t)
   const initial = db.read()
