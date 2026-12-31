@@ -292,6 +292,11 @@ try {
 } finally {
   clearTimeout(watchdog)
   for (const c of clients) await c.close().catch(() => {})
-  if (desktop && desktop.exitCode === null) desktop.kill()
+  if (desktop && desktop.exitCode === null) {
+    const exited = once(desktop, 'exit')
+    desktop.kill()
+    await exited
+    await pause(300)
+  }
   rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
 }

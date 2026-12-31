@@ -1,3 +1,9 @@
+## Shared desktop rendering
+
+- Cards on the same display share one renderer. Each card keeps its own position, size, lock, controls and content.
+- Drag a card onto another display to preview its destination. Release to move it or press Escape to cancel. Undo restores the previous layout.
+- A display with no remaining cards releases its window. Bringing the first card back opens it again.
+
 ## Faster Windows session handling
 
 - MoriTiles responds to shutdown, restart and sign-out requests without waiting for each card to close. Canceling the request keeps the desktop available.

@@ -34,12 +34,13 @@ function condition(code: number, day: boolean) {
 }
 
 const interval = 20 * 60 * 1000
-export function WeatherCard({ lang }: { lang: Lang }) {
+export function WeatherCard({ lang, cardId }: { lang: Lang; cardId: string }) {
   const [state, set] = useState<WeatherState>({ recent: [] })
   const [picker, show] = useState(false)
   const [busy, wait] = useState(false)
   const [query, type] = useState('')
   const serial = useRef(0)
+  const pickerPanel = useRef<HTMLDivElement>(null)
   const t = translator(lang)
   const { city, forecast: f, error, results, recent } = state
   const [Icon, en, cn] = condition(f?.code ?? 2, f?.day ?? true)
@@ -47,7 +48,7 @@ export function WeatherCard({ lang }: { lang: Lang }) {
     const token = ++serial.current
     wait(true)
     try {
-      const result = await window.mori.weather(request)
+      const result = await window.mori.weather(cardId, request)
       if (token === serial.current) set(result)
       return result
     } catch {
@@ -64,7 +65,7 @@ export function WeatherCard({ lang }: { lang: Lang }) {
   useEffect(() => {
     const first = ++serial.current
     void window.mori
-      .weather({ action: 'read' })
+      .weather(cardId, { action: 'read' })
       .then((data) => {
         if (first !== serial.current) return
         set(data)
@@ -78,8 +79,9 @@ export function WeatherCard({ lang }: { lang: Lang }) {
       const escape = (e: KeyboardEvent) => {
         if (e.key === 'Escape') close()
       }
-      window.addEventListener('keydown', escape)
-      return () => window.removeEventListener('keydown', escape)
+      const page = pickerPanel.current?.ownerDocument.defaultView
+      page?.addEventListener('keydown', escape)
+      return () => page?.removeEventListener('keydown', escape)
     }
     if (!city) return
     const timer = setInterval(() => void run({ action: 'refresh' }), interval)
@@ -99,7 +101,7 @@ export function WeatherCard({ lang }: { lang: Lang }) {
         : t('Unable to update', '暂时无法更新')
   if (picker)
     return (
-      <div className="city-picker">
+      <div ref={pickerPanel} className="city-picker">
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -241,7 +243,7 @@ export function WeatherCard({ lang }: { lang: Lang }) {
                     hour12: false,
                   }))}
           </small>
-          <button onClick={() => void window.mori.weather({ action: 'credit' })}>Open-Meteo ↗</button>
+          <button onClick={() => void window.mori.weather(cardId, { action: 'credit' })}>Open-Meteo ↗</button>
         </div>
       )}
     </div>

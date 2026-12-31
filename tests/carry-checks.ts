@@ -1,3 +1,4 @@
+import type { CardProbe } from './card-probe'
 import type { BrowserWindow } from 'electron'
 import { testing } from '../src/storage'
 import type { Workspace } from '../src/workspace'
@@ -7,7 +8,7 @@ import { activate, expect, visible } from './layout-checks'
 
 export async function checkCarry(
   hub: BrowserWindow,
-  win: BrowserWindow,
+  win: CardProbe,
   ws: Workspace,
   sync: (force: boolean) => void,
   lang: Lang,
@@ -15,7 +16,6 @@ export async function checkCarry(
   if (!testing) throw Error('Expected a disposable workspace')
   const initial = ws.read()
   const today = dayNumber(initial.date)
-  const original = win.getBounds()
   const label = lang === 'en' ? 'Earlier plans' : '之前未完成'
   const yesterday = lang === 'en' ? 'Yesterday' : '昨天'
   const a = initial.tasks.find((t) => t.projectId === 'a' && t.id === 'later')!
@@ -55,7 +55,7 @@ export async function checkCarry(
   await expect(win, "!document.querySelector('[data-carry-row]')", 'Could not collapse carry-over')
   await activate(win, '.carry-heading')
   await ready()
-  win.setBounds({ ...original, width: 260, height: 130 })
+  await win.compact()
   await win.webContents.executeJavaScript(
     "document.querySelector('[data-carry-options]').scrollIntoView({block:'center'})",
   )
@@ -73,7 +73,7 @@ export async function checkCarry(
   await activate(win, '[data-carry-action=date]')
   await visible(win, '.carry-menu input,.carry-menu button', 3)
   await activate(win, '.carry-menu .close-control')
-  win.setBounds(original)
+  await win.reset()
   if (ws.read().version !== revision) throw Error('Viewing carry-over changed the workspace')
   if (lang === 'en') {
     for (const action of ['today', 'date', 'later', 'cancel', 'finish']) {

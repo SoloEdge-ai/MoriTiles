@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { focusFor } from './day/agenda'
 import { projectName } from './projects/task-text'
 import { CalendarClock, Ellipsis, Leaf, Lock, Plus, Trees } from 'lucide-react'
@@ -6,7 +6,7 @@ import type { Resolved, View } from './model'
 import { ClockCard } from './clock-card'
 import { WeatherCard } from './weather-card'
 import { PhotoCard } from './photos/card'
-import { ResizeHandles } from './resize-handles'
+import { ResizeHandles, useCardGesture } from './resize-handles'
 import { CardOptions } from './card-options'
 import { TaskRow, type TaskContext } from './ui/task-row'
 import { Progress } from './ui/primitives'
@@ -15,6 +15,7 @@ import { taskKey } from './projects/planning'
 import { CarryOver } from './day/carry-over'
 
 type Props = {
+  resume?: import('./card-geometry').Gesture['resume']
   view: View
   card: Resolved
   title: string
@@ -22,23 +23,30 @@ type Props = {
   act: Action
   addTask: (id?: string) => void
 }
-export function Widget({ view, card, title, context, act, addTask }: Props) {
+export function Widget({ view, card, title, context, act, addTask, resume }: Props) {
+  const root = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const list = root.current?.querySelector('.list')
+    if (list && resume?.scroll) list.scrollTop = resume.scroll
+  }, [])
   const [options, menu] = useState(false)
+  const gesture = useCardGesture(card.id, card.locked || options)
   const { snapshot: s, settings } = view
   const { t } = context
   const widget = (fields: Pick<WidgetPatch, 'locked' | 'visible'>) =>
     void act('widget', { id: card.id, ...fields, expectedVersion: s.version })
   return (
-    <article className={'widget ' + card.kind}>
+    <article ref={root} className={'widget ' + card.kind + (card.locked ? ' locked' : '')} {...gesture}>
       {card.kind === 'clock' ? (
         <ClockCard lang={settings.language} />
       ) : card.kind === 'weather' ? (
-        <WeatherCard lang={settings.language} />
+        <WeatherCard cardId={card.id} lang={settings.language} />
       ) : card.kind === 'photos' ? (
         <PhotoCard
           cardId={card.id}
+          initialSlide={resume?.slide}
           t={t}
-          suspended={options || !!view.photoEditing}
+          suspended={options || view.photoEditing.includes(card.id)}
           manage={() => void act('photoEditor', { cardId: card.id })}
         />
       ) : (

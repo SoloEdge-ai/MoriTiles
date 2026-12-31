@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { editorFor, openEditor } from '../editor-window'
+import type { DisplayHosts } from '../display-hosts'
 import { id } from '../model'
 import { root, testing } from '../storage'
 import type { Workspace } from '../workspace'
@@ -61,12 +62,16 @@ export class PhotoController {
   private reading = 0
 
   constructor(
-    private readonly cards: Map<string, BrowserWindow>,
+    private readonly hosts: DisplayHosts,
     private readonly workspace: Workspace,
     private readonly tr: Translate,
   ) {
     ipcMain.handle('photos', (event, raw) => this.request(event, raw))
     ipcMain.handle('photo-image', (event, raw) => this.image(event, raw))
+  }
+
+  private get cards() {
+    return this.hosts.cards
   }
 
   sync() {
@@ -77,9 +82,7 @@ export class PhotoController {
       this.monitors.get(cardId)?.close()
       this.monitors.delete(cardId)
       this.editors.get(cardId)?.destroy()
-      const win = this.cards.get(cardId)
-      this.cards.delete(cardId)
-      win?.destroy()
+      this.hosts.invalidate(cardId)
     }
     const old = this.keys
     this.keys = current
@@ -132,8 +135,7 @@ export class PhotoController {
   }
 
   editing(sender: WebContents) {
-    for (const cardId of this.editors.keys()) if (this.cards.get(cardId)?.webContents === sender) return true
-    return false
+    return [...this.editors.keys()].filter((id) => this.cards.get(id)?.webContents === sender)
   }
 
   edit(event: IpcMainInvokeEvent, value: unknown, hub?: BrowserWindow) {
@@ -151,7 +153,11 @@ export class PhotoController {
       if (!testing) existing.focus()
       return
     }
-    const win = openEditor(owner, { type: 'photos', cardId })
+    const win = openEditor(
+      owner,
+      { type: 'photos', cardId },
+      owner === hub ? undefined : this.hosts.anchor(cardId),
+    )
     const target = editorFor(win.webContents)
     if (target?.type !== 'photos' || target.cardId !== cardId) return
     this.editors.set(cardId, win)

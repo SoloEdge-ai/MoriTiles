@@ -1,100 +1,96 @@
-import { screen, type BrowserWindow } from 'electron'
 import { z } from 'zod'
-import { globalRect, moved, type Snapshot } from './model'
-import type { WidgetPatch } from './actions'
+import { globalRect, id, moved, type Monitor, type Placement, type Rect, type Snapshot } from './model'
 import { edges, resized } from './resize'
-import { testing } from './storage'
 
-const resizeMessage = z.object({
+export const gestureSchema = z.strictObject({
+  id,
+  resume: z
+    .strictObject({ slide: z.uuid().optional(), scroll: z.number().finite().nonnegative().optional() })
+    .optional(),
   phase: z.enum(['start', 'preview', 'commit', 'cancel']),
-  edge: z.enum(edges),
+  edge: z.enum([...edges, 'move']),
   x: z.number().finite(),
   y: z.number().finite(),
 })
-
-type GeometryContext = {
-  active: () => boolean
-  snapshot: () => Snapshot
-  reconcile: () => void
-  commit: (patch: WidgetPatch) => void
+export type Gesture = z.infer<typeof gestureSchema>
+export type Drag = Gesture & { start: Placement; version: number; topology: string }
+export type Tile = Rect & { id: string; layer: number; generation: number; resume?: Gesture['resume'] }
+export type Surface = {
+  displayId: string
+  tiles: Tile[]
+  previewing?: boolean
+  preview?: Tile
+  departing?: string
 }
-export function bindGeometry(
-  win: BrowserWindow,
-  id: string,
-  { active, snapshot, reconcile, commit }: GeometryContext,
-) {
-  let moving: ReturnType<typeof setTimeout> | undefined
-  let drag: (z.infer<typeof resizeMessage> & { version: number; topology: string }) | undefined
-  win.webContents.ipc.on('resize-widget', (event, raw) => {
-    if (!active() || event.senderFrame !== win.webContents.mainFrame) return
-    const last = snapshot()
-    const message = resizeMessage.safeParse(raw)
-    if (!message.success) return
-    const point = message.data
-    const card = last.widgets.find((w) => w.id === id)
-    const start = card?.target
-    const display = last.displays.find((d) => d.id === start?.displayId)
-    if (!start || !display || card?.locked) {
-      drag = undefined
-      return
-    }
-    if (point.phase === 'start') {
-      if (moving) clearTimeout(moving)
-      drag = { ...point, version: last.version, topology: last.topology }
-      return
-    }
-    if (!drag) return
-    if (
-      point.phase === 'cancel' ||
-      drag.edge !== point.edge ||
-      drag.version !== last.version ||
-      drag.topology !== last.topology
-    ) {
-      drag = undefined
-      reconcile()
-      return
-    }
-    const placement = resized(start, display.workArea, drag.edge, point.x - drag.x, point.y - drag.y)
-    if (point.phase === 'preview') {
-      win.setBounds(globalRect(placement, display))
-      return
-    }
-    const expectedVersion = drag.version
-    drag = undefined
-    try {
-      if (JSON.stringify(start) !== JSON.stringify(placement)) commit({ id, placement, expectedVersion })
-    } catch {
-      // A concurrent edit wins. Restore its current bounds below.
-    }
-    reconcile()
-  })
-  win.on('move', () => {
-    if (!active() || testing || drag) return
-    if (moving) clearTimeout(moving)
-    const version = snapshot().version
-    moving = setTimeout(() => {
-      if (win.isDestroyed() || !active()) return
-      const last = snapshot()
-      const r = win.getBounds(),
-        d = last.displays.find((x) => x.id === String(screen.getDisplayMatching(r).id))
-      const card = last.widgets.find((c) => c.id === id)
-      if (d && card?.target && !card.locked) {
-        const p = moved(card.target, r, d)
-        if (p !== card.target) {
-          try {
-            commit({ id, placement: p, expectedVersion: version })
-          } catch {
-            /* Reapply current state after a concurrent edit. */
-          }
-        } else if (r.x === d.workArea.x + p.x && r.y === d.workArea.y + p.y) {
-          return
-        }
-      }
-      reconcile()
-    }, 280)
-  })
 
-  win.once('closed', () => {
-    if (moving) clearTimeout(moving)
-  })
+export function contains(r: Rect, point: { x: number; y: number }) {
+  return point.x >= r.x && point.x < r.x + r.width && point.y >= r.y && point.y < r.y + r.height
+}
+
+export function begin(s: Snapshot, displayId: string, event: Gesture): Drag | undefined {
+  const card = s.widgets.find((w) => w.id === event.id)
+  const start = card?.target
+  if (!start || start.displayId !== displayId || card.locked || event.phase !== 'start') return
+  return { ...event, start, version: s.version, topology: s.topology }
+}
+
+// Use the cursor's display, not the display containing most of the card.
+// Both the grab offset and the saved size stay in device-independent units.
+export function destination(drag: Drag, point: Gesture, displays: Monitor[], nearest?: string) {
+  const source = displays.find((d) => d.id === drag.start.displayId)
+  if (!source || point.id !== drag.id || point.edge !== drag.edge) return
+  const dx = Math.round(point.x - drag.x),
+    dy = Math.round(point.y - drag.y)
+  if (drag.edge !== 'move') return resized(drag.start, source.workArea, drag.edge, dx, dy)
+  if (Math.abs(dx) + Math.abs(dy) < 3) return drag.start
+  const target = nearest
+    ? displays.find((d) => d.id === nearest)
+    : displays.find((d) => contains(d.bounds, point))
+  if (!target || target.workArea.width < 260 || target.workArea.height < 130) return
+  const original = globalRect(drag.start, source)
+  return moved(drag.start, { x: original.x + dx, y: original.y + dy }, target)
+}
+
+export function tileRect({ x, y, width, height }: Rect): Rect {
+  return { x, y, width, height }
+}
+
+export function surfaces(
+  s: Snapshot,
+  order: string[],
+  generation: Map<string, number>,
+  preview?: { id: string; placement: Placement },
+) {
+  const result = new Map<string, Surface>()
+  const get = (displayId: string) => {
+    if (!result.has(displayId)) result.set(displayId, { displayId, tiles: [] })
+    return result.get(displayId)!
+  }
+  for (const { id, target } of s.widgets) {
+    if (!target) continue
+    const host = get(target.displayId)
+    const tile = {
+      id,
+      ...tileRect(target),
+      generation: generation.get(id) ?? 0,
+      layer: order.indexOf(id) + 1,
+    }
+    if (preview?.id === id) {
+      host.previewing = true
+      const p = preview.placement
+      if (p.displayId === target.displayId) Object.assign(tile, tileRect(p))
+      else {
+        // The source frame keeps pointer capture until the drag commits.
+        host.departing = id
+        get(p.displayId).previewing = true
+        get(p.displayId).preview = { ...tile, ...tileRect(p) }
+      }
+    }
+    host.tiles.push(tile)
+  }
+  return result
+}
+
+export function shape(surface: Surface) {
+  return [...surface.tiles, ...(surface.preview ? [surface.preview] : [])].map(tileRect)
 }
