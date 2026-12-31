@@ -26,9 +26,10 @@ export function Layer({ label, children, onClose, transient }: LayerProps) {
     dialog.showModal()
     dialog.querySelector<HTMLInputElement>('[data-focus]')?.focus()
     const dismiss = () => close.current()
-    if (transient) window.addEventListener('blur', dismiss)
+    const page = dialog.ownerDocument.defaultView!
+    if (transient) page.addEventListener('blur', dismiss)
     return () => {
-      window.removeEventListener('blur', dismiss)
+      page.removeEventListener('blur', dismiss)
       dialog.close()
     }
   }, [transient])

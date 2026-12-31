@@ -1,9 +1,10 @@
 import type { BrowserWindow } from 'electron'
+import type { CardProbe, TestPage } from './card-probe'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Workspace } from '../src/workspace'
 import { testing } from '../src/storage'
 
-export async function expect(win: BrowserWindow, expression: string, label: string) {
+export async function expect(win: TestPage, expression: string, label: string) {
   if (!testing) throw Error('Expected a disposable workspace')
   for (let i = 0; i < 25; i++) {
     if (await win.webContents.executeJavaScript(expression)) return
@@ -11,12 +12,12 @@ export async function expect(win: BrowserWindow, expression: string, label: stri
   }
   throw Error(label)
 }
-export async function activate(win: BrowserWindow, selector: string) {
+export async function activate(win: TestPage, selector: string) {
   if (!testing) throw Error('Expected a disposable workspace')
   await win.webContents.executeJavaScript('document.querySelector(' + JSON.stringify(selector) + ').click()')
   await delay(65)
 }
-export async function visible(win: BrowserWindow, selector: string, expected: number) {
+export async function visible(win: TestPage, selector: string, expected: number) {
   await expect(
     win,
     `(() => {
@@ -31,7 +32,7 @@ export async function visible(win: BrowserWindow, selector: string, expected: nu
     'Clipped or obscured controls: ' + selector,
   )
 }
-export async function checkMenu(win: BrowserWindow) {
+export async function checkMenu(win: TestPage) {
   await activate(win, '.ellipsis')
   await visible(win, '.popover button', 5)
   await expect(
@@ -42,15 +43,14 @@ export async function checkMenu(win: BrowserWindow) {
   await activate(win, '.close-control')
   await expect(win, "!document.querySelector('.popover')", 'Menu did not close')
 }
-export async function checkCardControls(cards: Map<string, BrowserWindow>, ws: Workspace) {
+export async function checkCardControls(cards: Map<string, CardProbe>, ws: Workspace) {
   const revision = ws.read().version
   for (const win of cards.values()) await checkMenu(win)
   const clock = cards.get('clock')!
-  const original = clock.getBounds()
-  clock.setBounds({ ...original, width: 260, height: 130 })
+  await clock.compact()
   await delay(150)
   await checkMenu(clock)
-  clock.setBounds(original)
+  await clock.reset()
   const owner = cards.get('a')!
   await activate(owner, '.task .edit')
   for (let i = 0; i < 20 && !owner.getChildWindows().length; i++) await delay(60)

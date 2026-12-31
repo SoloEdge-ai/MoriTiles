@@ -178,7 +178,8 @@ export type Update = {
 }
 export type OwnedEditor = EditorTarget | { type: 'photos'; cardId: string }
 export type View = {
-  photoEditing?: boolean
+  surface?: import('./card-geometry').Surface
+  photoEditing: string[]
   startAtLogin?: boolean
   editor?: OwnedEditor
   shortcutActive: boolean

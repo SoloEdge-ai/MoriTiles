@@ -28,10 +28,10 @@ import {
 import { SettingsPanel } from './settings-panel'
 import type { View, EditorTarget } from './model'
 import type { WeatherRequest, WeatherState } from './weather'
-import type { ResizeMessage } from './resize'
+import type { Gesture, Surface } from './card-geometry'
 import type { Integration, ConnectionResult } from './integrations'
 import { Integrations } from './integrations-view'
-import { Widget } from './widget'
+import { DisplaySurface } from './ui/display-surface'
 import { Editor } from './ui/editor'
 import { translator } from './ui/primitives'
 import type { TaskContext } from './ui/task-row'
@@ -44,8 +44,11 @@ declare global {
       photos: (request: PhotoRequest) => Promise<PhotoResult>
       photoImage: (cardId: string, id: string, thumbnail: boolean) => Promise<string | null>
       onPhotos: (fn: (id: string) => void) => () => void
-      weather: (request: WeatherRequest) => Promise<WeatherState>
-      resize: (request: ResizeMessage) => void
+      weather: (id: string, request: WeatherRequest) => Promise<WeatherState>
+      gesture: (request: Gesture) => void
+      raiseCard: (id: string) => void
+      measured: (items: (import('./model').Rect & { id: string })[]) => void
+      onSurface: (fn: (surface: Surface) => void) => () => void
       integrate: (request: Integration) => Promise<ConnectionResult>
       act: Action<string | undefined>
       onToday: (fn: () => void) => () => void
@@ -54,7 +57,7 @@ declare global {
   }
 }
 const bridge = window.mori
-const cardId = new URLSearchParams(location.search).get('id')
+const desktop = new URLSearchParams(location.search).has('display')
 const uid = () => crypto.randomUUID()
 function App() {
   const [view, set] = useState<View>()
@@ -119,11 +122,10 @@ function App() {
   const task = (fields: TaskPatch) => act('task', { ...fields, expectedVersion: s.version })
   function edit(target: EditorTarget) {
     fail('')
-    if (cardId) void act('edit', target)
-    else open(target)
+    open(target)
   }
   const addTask = (projectId?: string) =>
-    edit({ type: 'task', projectId: projectId ?? INBOX, today: !projectId && (!!cardId || page === 'today') })
+    edit({ type: 'task', projectId: projectId ?? INBOX, today: !projectId && page === 'today' })
   const context: TaskContext = {
     t,
     today: s.date,
@@ -171,22 +173,10 @@ function App() {
         t={t}
       />
     )
-  if (cardId) {
-    const card = s.widgets.find((w) => w.id === cardId)
-    return card ? (
-      <>
-        <Widget
-          card={card}
-          view={view}
-          title={cardNames(t).name(card)}
-          context={context}
-          act={act}
-          addTask={addTask}
-        />
-        {toast}
-      </>
+  if (desktop)
+    return view.surface ? (
+      <DisplaySurface view={view} initial={view.surface} context={context} act={act} toast={toast} />
     ) : null
-  }
   const pages = [
     ['today', <CalendarDays />, t('Today', '今天')],
     ['cards', <PanelsTopLeft />, t('Desktop widgets', '桌面组件')],

@@ -1,3 +1,4 @@
+import type { TestPage, CardProbe } from './card-probe'
 import { nativeImage, type BrowserWindow } from 'electron'
 import {
   copyFileSync,
@@ -23,7 +24,7 @@ async function waitFor(test: () => Promise<boolean> | boolean, failure: string) 
 }
 
 const selector = (name: string) => 'document.querySelector(' + JSON.stringify(name) + ')'
-async function activate(win: BrowserWindow, name: string) {
+async function activate(win: TestPage, name: string) {
   const element = selector(name)
   await waitFor(
     () => win.webContents.executeJavaScript(element + '?.disabled === false'),
@@ -32,7 +33,7 @@ async function activate(win: BrowserWindow, name: string) {
   await win.webContents.executeJavaScript(element + '.click()')
 }
 
-async function checkControls(win: BrowserWindow, names = ['manage', 'prev', 'toggle', 'next']) {
+async function checkControls(win: TestPage, names = ['manage', 'prev', 'toggle', 'next']) {
   await waitFor(
     () =>
       win.webContents.executeJavaScript(`(() => {
@@ -49,7 +50,7 @@ async function checkControls(win: BrowserWindow, names = ['manage', 'prev', 'tog
   )
 }
 
-async function openEditor(win: BrowserWindow) {
+async function openEditor(win: TestPage) {
   await activate(win, '[data-photo-manage]')
   await waitFor(() => win.getChildWindows().length === 1, 'Missing photo editor')
   const editor = win.getChildWindows()[0]
@@ -62,23 +63,23 @@ async function openEditor(win: BrowserWindow) {
   return editor
 }
 
-async function closeEditor(win: BrowserWindow, editor: BrowserWindow) {
+async function closeEditor(win: TestPage, editor: BrowserWindow) {
   await activate(editor, '.close-control')
   await waitFor(() => win.getChildWindows().length === 0, 'Photo editor did not close')
 }
 
-const read = "window.mori.photos({cardId:'gallery',action:'read'}).then(r=>r.album)"
+const read = "window.parent.mori.photos({cardId:'gallery',action:'read'}).then(r=>r.album)"
 const stage = selector('[data-photo-stage]')
 const adjustment = selector('[data-photo-adjust]')
 const activeFrame = read + '.then(a=>a.items.find(item=>item.id===a.current)?.framing)'
-async function setPlayback(win: BrowserWindow, patch: Record<string, unknown>) {
-  const failed = await win.webContents.executeJavaScript(`${read}.then(a=>window.mori.photos({
+async function setPlayback(win: TestPage, patch: Record<string, unknown>) {
+  const failed = await win.webContents.executeJavaScript(`${read}.then(a=>window.parent.mori.photos({
     cardId:'gallery',action:'update',revision:a.revision,patch:${JSON.stringify(patch)}
   })).then(r=>r.error)`)
   if (failed) throw Error('Failed to set test playback')
 }
 
-async function checkFraming(win: BrowserWindow) {
+async function checkFraming(win: TestPage) {
   const run = (script: string) => win.webContents.executeJavaScript(script)
   const initial = win.getBounds()
   await waitFor(() => run(`!!${adjustment}`), 'Missing framing control in fill mode')
@@ -157,7 +158,7 @@ async function checkFraming(win: BrowserWindow) {
   if (JSON.stringify(initial) !== JSON.stringify(win.getBounds()))
     throw Error('Photo drag moved or resized its window')
 }
-async function slide(win: BrowserWindow, previous?: string): Promise<string> {
+async function slide(win: TestPage, previous?: string): Promise<string> {
   let current = ''
   await waitFor(async () => {
     if (win.webContents.isLoading()) return false
@@ -169,7 +170,7 @@ async function slide(win: BrowserWindow, previous?: string): Promise<string> {
   return current
 }
 
-async function checkSettings(win: BrowserWindow) {
+async function checkSettings(win: TestPage) {
   await waitFor(
     () =>
       win.webContents.executeJavaScript(`${read}.then(a=>a.paused && a.items.length===2 && a.interval===1 &&
@@ -178,7 +179,7 @@ async function checkSettings(win: BrowserWindow) {
   )
 }
 
-export async function checkPhotoRestore(win: BrowserWindow) {
+export async function checkPhotoRestore(win: TestPage) {
   await slide(win)
   await checkControls(win)
   await checkSettings(win)
@@ -191,7 +192,32 @@ export async function checkPhotoRestore(win: BrowserWindow) {
   )
 }
 
-export async function checkPhotos(win: BrowserWindow, unrelated: BrowserWindow, ws: Workspace) {
+export async function checkPhotoHandoff(win: CardProbe, ws: Workspace, sync: (force: boolean) => void) {
+  const origin = win.owner
+  const before = win.getBounds()
+  const start = await slide(win)
+  await setPlayback(win, { paused: false })
+  const playing = await slide(win, start)
+  const fire = (phase: string, x: number, y: number) =>
+    win.webContents.executeJavaScript(
+      `document.querySelector('.photo-drag').dispatchEvent(new PointerEvent('pointer${phase}',{
+      pointerId:4,isPrimary:true,bubbles:true,button:0,screenX:${x},screenY:${y}
+    }))`,
+    )
+  await fire('down', before.x + 60, before.y + 20)
+  await fire('up', before.x < 0 ? 460 : -560, 440)
+  await waitFor(() => win.owner !== origin, 'Gallery did not move')
+  if ((await slide(win)) !== playing) throw Error('Handoff restarted the slideshow')
+  await setPlayback(win, { paused: true, current: start })
+  await checkSettings(win)
+  const { version, undoId } = ws.read()
+  ws.undo({ expectedVersion: version, undoId })
+  sync(true)
+  if (win.owner !== origin) throw Error('Undo did not return the gallery')
+  await checkPhotoRestore(win)
+}
+
+export async function checkPhotos(win: TestPage, unrelated: CardProbe, ws: Workspace) {
   if (!testing) throw Error('Expected a disposable workspace')
   const revision = ws.read().version
   // Tiny solid colors belong to the disposable test profile. No file picker or user media.
@@ -217,7 +243,7 @@ export async function checkPhotos(win: BrowserWindow, unrelated: BrowserWindow, 
   await checkControls(win)
   const allowed = await unrelated.webContents.executeJavaScript(`(async()=>{
     const album=await ${read}.catch(()=>null)
-    const pixels=await window.mori.photoImage('gallery',${JSON.stringify(first)},false).catch(()=>null)
+    const pixels=await window.parent.mori.photoImage('gallery',${JSON.stringify(first)},false).catch(()=>null)
     return !!album?.items?.length || !!pixels
   })()`)
   if (allowed) throw Error('Unrelated renderer obtained photo data')
@@ -281,7 +307,7 @@ const folder = join(root, folderName)
 const original = join(root, 'manual-selection.json')
 const selection = `${read}.then(a=>JSON.stringify([a.items,a.current]))`
 
-async function folderCount(win: BrowserWindow, count: number) {
+async function folderCount(win: TestPage, count: number) {
   await waitFor(
     () =>
       win.webContents.executeJavaScript(
@@ -291,7 +317,7 @@ async function folderCount(win: BrowserWindow, count: number) {
   )
 }
 
-export async function checkFolder(win: BrowserWindow, ws: Workspace) {
+export async function checkFolder(win: TestPage, ws: Workspace) {
   if (!testing) throw Error('Expected a disposable workspace')
   const revision = ws.read().version
   const page = win.webContents
@@ -366,7 +392,7 @@ export async function checkFolder(win: BrowserWindow, ws: Workspace) {
   if (ws.read().version !== revision) throw Error('Folder sync changed the workspace revision')
 }
 
-export async function checkFolderRestart(win: BrowserWindow) {
+export async function checkFolderRestart(win: TestPage) {
   if (!testing) throw Error('Expected a disposable workspace')
   await slide(win)
   await folderCount(win, 2)

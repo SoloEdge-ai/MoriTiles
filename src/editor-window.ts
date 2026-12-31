@@ -7,14 +7,14 @@ const targets = new WeakMap<WebContents, OwnedEditor>()
 const children = new WeakMap<BrowserWindow, BrowserWindow>()
 export const editorFor = (contents: WebContents) => targets.get(contents)
 
-export function openEditor(owner: BrowserWindow, target: OwnedEditor) {
+export function openEditor(owner: BrowserWindow, target: OwnedEditor, anchor?: Rect) {
   const current = children.get(owner)
   if (current && !current.isDestroyed()) {
     if (!testing) current.focus()
     return current
   }
   const photos = target.type === 'photos'
-  const card = owner.getBounds()
+  const card = anchor ?? owner.getBounds()
   const area = testing ? { x: 0, y: 0, width: 1280, height: 800 } : screen.getDisplayMatching(card).workArea
   const win = new BrowserWindow({
     parent: owner,

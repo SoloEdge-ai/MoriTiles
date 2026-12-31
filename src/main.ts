@@ -9,7 +9,6 @@ import {
   nativeImage,
   Notification,
   powerMonitor,
-  screen,
   shell,
   Tray,
 } from 'electron'
@@ -17,7 +16,7 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { z } from 'zod'
-import { editorSchema, globalRect, referenceUrl } from './model'
+import { editorSchema, id as cardId, referenceUrl } from './model'
 import { PhotoController } from './photos/controller'
 import { reminderAt } from './day/agenda'
 import type { Snapshot, Settings, View, Rect } from './model'
@@ -29,7 +28,7 @@ import { showManager, windowsStartup, type Startup } from './startup'
 import { connect } from './connection'
 import { WeatherApi, weatherRequest } from './weather'
 import { WeatherService } from './weather-service'
-import { bindGeometry } from './card-geometry'
+import { DisplayHosts } from './display-hosts'
 import { DesktopLifetime, recordSession } from './desktop-lifetime'
 import { bindShortcut, defaultShortcut, shortcutPattern } from './shortcuts'
 import type { ConnectionResult } from './integrations'
@@ -61,11 +60,18 @@ const getScreens = testing ? synthetic : monitors
 const icon = join(__dirname, 'icon.png')
 let ws: Workspace
 let hub: BrowserWindow | undefined, tray: Tray | undefined
-const cards = new Map<string, BrowserWindow>()
+const hosts = new DisplayHosts({
+  create,
+  active: () => !lifetime.paused,
+  commit: (patch) => ws.widget(patch),
+  reconcile: () => sync(true),
+  report,
+  removed: (id) => weather.cancel(id),
+})
+const cards = hosts.cards
 let lifetime: DesktopLifetime
 let publishedTopology: string | undefined
-let raised = false,
-  applying = false
+let raised = false
 let last: Snapshot
 let updater: Updater
 let weather: WeatherService
@@ -120,13 +126,14 @@ function openToday() {
 }
 function summon(on = !raised) {
   raised = on
-  for (const win of cards.values()) {
+  for (const win of hosts.windows) {
     win.setAlwaysOnTop(raised)
     if (raised) win.moveTop()
   }
   if (!testing) {
     if (raised)
       globalShortcut.register('Escape', () => {
+        hosts.cancel()
         BrowserWindow.getFocusedWindow()?.webContents.send('dismiss')
         summon(false)
       })
@@ -174,6 +181,8 @@ function create(id?: string, bounds?: Rect) {
     width: 980,
     height: 682,
     ...bounds,
+    movable: !id,
+    fullscreenable: !id,
     resizable: !id,
     minimizable: !id,
     maximizable: !id,
@@ -190,24 +199,18 @@ function create(id?: string, bounds?: Rect) {
   win.webContents.on('will-navigate', (e) => e.preventDefault())
   if (!id && windows) win.on('focus', () => win.webContents.send('refresh'))
   win.webContents.on('before-input-event', (_, input) => {
-    if (input.key === 'Escape' && raised) summon(false)
+    if (input.key === 'Escape') {
+      hosts.cancel()
+      if (raised) summon(false)
+    }
   })
   win.once('ready-to-show', () => {
     if (!testing && !win.isDestroyed()) id ? win.showInactive() : win.show()
   })
   if (id) {
-    bindGeometry(win, id, {
-      active: () => !lifetime.paused && !applying && cards.get(id) === win,
-      snapshot: () => last,
-      reconcile: () => sync(true),
-      commit: (patch) => ws.widget(patch),
-    })
-    win.on('close', (e) => {
-      if (!lifetime.quitting && cards.has(id)) {
-        e.preventDefault()
-        ws.widget({ id, visible: false })
-        sync(true)
-      }
+    // A display window owns several cards. Only explicit card actions hide one.
+    win.on('close', (event) => {
+      if (!lifetime.quitting) event.preventDefault()
     })
   } else {
     win.on('close', (e) => {
@@ -228,7 +231,7 @@ function create(id?: string, bounds?: Rect) {
     })
   }
   const query: Record<string, string> = id
-    ? { id }
+    ? { display: id }
     : args.includes('--integrations')
       ? { page: 'agents' }
       : {}
@@ -250,55 +253,14 @@ function sync(force = false) {
     }
   }
   last = s
-  applying = true
-  try {
-    for (const [id, win] of cards)
-      if (!s.widgets.some((w) => w.id === id && w.target)) {
-        cards.delete(id)
-        weather.cancel(id)
-        win.destroy()
-      }
-    for (const card of s.widgets) {
-      const p = card.target
-      if (!p) continue
-      const d = s.displays.find((x) => x.id === p.displayId)!
-      const rect = globalRect(p, d)
-      let win = cards.get(card.id)
-      if (!win) {
-        win = create(card.id, rect)
-        cards.set(card.id, win)
-      }
-      win.setMovable(!card.locked)
-      const r = win.getBounds()
-      if (r.x !== rect.x || r.y !== rect.y || r.width !== rect.width || r.height !== rect.height)
-        win.setBounds(rect)
-    }
-  } finally {
-    applying = false
-  }
+  hosts.sync(s)
   if (raised && !cards.size) summon(false)
   report()
   notify()
 }
 function report() {
   if (lifetime.paused) return
-  const boxes: [string, Rect][] = []
-  for (const [id, win] of cards) {
-    const r = win.getBounds()
-    const box = testing
-      ? r
-      : windows
-        ? screen.dipToScreenRect(win, r)
-        : {
-            ...r,
-            width: Math.round(
-              r.width * win.webContents.getZoomFactor() * screen.getDisplayMatching(r).scaleFactor,
-            ),
-            height: Math.round(r.height * screen.getDisplayMatching(r).scaleFactor),
-          }
-    boxes.push([id, box])
-  }
-  ws.report(last.version, last.topology, boxes)
+  ws.report(last.version, last.topology, hosts.boxes())
 }
 function startupControl(): Startup | undefined {
   if (!windows) return
@@ -324,7 +286,7 @@ function desktop() {
     }
   }
   updater = new Updater(root, version, prefs, notify)
-  photos = new PhotoController(cards, ws, tr)
+  photos = new PhotoController(hosts, ws, tr)
   weather = new WeatherService(
     root,
     new WeatherApi(
@@ -349,15 +311,16 @@ function desktop() {
     }
   }
   shortcutActive = registerShortcut(prefs.shortcut)
-  ipcMain.handle('weather', async (event, raw: unknown) => {
-    const entry = [...cards].find(([, win]) => win.webContents === event.sender)
+  ipcMain.handle('weather', async (event, key: unknown, raw: unknown) => {
+    const id = cardId.parse(key)
+    const win = cards.get(id)
     if (
-      !entry ||
+      !win ||
+      win.webContents !== event.sender ||
       event.senderFrame !== event.sender.mainFrame ||
-      !last.widgets.some((w) => w.id === entry[0] && w.kind === 'weather')
+      !last.widgets.some((w) => w.id === id && w.kind === 'weather')
     )
       throw Error('Weather card required')
-    const [id, win] = entry
     const request = weatherRequest.parse(raw)
     if (request.action === 'credit' && !testing) await shell.openExternal('https://open-meteo.com/')
     return weather.run(id, request, prefs.language, async () => {
@@ -389,6 +352,7 @@ function desktop() {
   ipcMain.handle('read', (event): View => ({
     startAtLogin: event.sender === hub?.webContents ? loginState() : undefined,
     editor: editorFor(event.sender),
+    surface: hosts.surface(event.sender),
     photoEditing: photos.editing(event.sender),
     snapshot: ws.read(),
     raised,
@@ -406,10 +370,11 @@ function desktop() {
           photos.edit(event, value, hub)
           return
         case 'edit': {
-          const owner = BrowserWindow.fromWebContents(event.sender)
-          if (!owner || event.senderFrame !== event.sender.mainFrame || ![...cards.values()].includes(owner))
+          const { id, target } = z.strictObject({ id: cardId, target: editorSchema }).parse(value)
+          const owner = cards.get(id)
+          if (!owner || event.senderFrame !== event.sender.mainFrame || owner.webContents !== event.sender)
             throw Error('Card required')
-          openEditor(owner, editorSchema.parse(value))
+          openEditor(owner, target, hosts.anchor(id))
           return
         }
         case 'project':
@@ -520,6 +485,7 @@ function desktop() {
   lifetime = new DesktopLifetime(
     [
       () => timers.forEach(clearInterval),
+      () => hosts.close(),
       () => photos.close(),
       () => weather.close(),
       () => updater.close(),
@@ -601,7 +567,7 @@ function desktop() {
   }
   if (testing) {
     const manager = hub
-    void import('../tests/window-checks').then(({ testRun }) => testRun(manager, cards, ws, sync))
+    void import('../tests/window-checks').then(({ testRun }) => testRun(manager, hosts, ws, sync))
   }
 }
 async function boot() {

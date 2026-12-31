@@ -1,7 +1,16 @@
+import type { DisplayHosts } from '../src/display-hosts'
+import { probes } from './card-probe'
+import { checkHandoff } from './drag-checks'
 import { checkCardControls, checkMenu, checkProjectViews } from './layout-checks'
 import { checkDay } from './day-checks'
 import { checkCarry } from './carry-checks'
-import { checkFolder, checkFolderRestart, checkPhotos, checkPhotoRestore } from './photo-checks'
+import {
+  checkFolder,
+  checkFolderRestart,
+  checkPhotos,
+  checkPhotoRestore,
+  checkPhotoHandoff,
+} from './photo-checks'
 import { app, type BrowserWindow } from 'electron'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -10,7 +19,7 @@ import type { Workspace } from '../src/workspace'
 // Runs only with a temporary test profile. No tray, visible windows or real displays.
 export async function testRun(
   hub: BrowserWindow | undefined,
-  cards: Map<string, BrowserWindow>,
+  hosts: DisplayHosts,
   ws: Workspace,
   sync: (force: boolean) => void,
 ) {
@@ -19,11 +28,12 @@ export async function testRun(
   try {
     if (testing && !hub && process.argv.includes('--measure-desktop')) {
       const { measure } = await import('./measure-desktop')
-      await measure(cards, ws, sync)
+      await measure(hosts, ws, sync)
       app.quit()
       return
     }
     if (process.argv.includes('--login')) {
+      const cards = probes(hosts)
       const visible = ws.read().widgets.filter((w) => w.target)
       if (hub || !visible.length || visible.some((w) => !cards.has(w.id)))
         throw Error('Silent login failed to restore cards')
@@ -31,7 +41,7 @@ export async function testRun(
       if (process.platform === 'win32') {
         if (!testing) throw Error('Expected a disposable workspace')
         // Deliver Electron events inside the fixture only. Never request an OS shutdown.
-        for (const win of cards.values()) {
+        for (const win of hosts.windows) {
           if (!win.isWindowMessageHooked(0x16)) throw Error('Missing session cancellation hook')
           win.emit('query-session-end', {
             preventDefault: () => {
@@ -40,10 +50,10 @@ export async function testRun(
           })
         }
         if (!ws.db.isOpen) throw Error('A query prematurely closed the workspace')
-        for (const win of cards.values()) win.emit('session-end')
+        for (const win of hosts.windows) win.emit('session-end')
         if (ws.db.isOpen) throw Error('Session cleanup missed the workspace')
         const log = JSON.parse(readFileSync(join(root, 'last-session.json'), 'utf8'))
-        if (log.outcome !== 'confirmed' || log.queries !== cards.size || log.failures)
+        if (log.outcome !== 'confirmed' || log.queries !== hosts.windows.length || log.failures)
           throw Error('Session cleanup failed')
       }
       writeFileSync(join(root, 'login-checked'), 'ok')
@@ -58,18 +68,18 @@ export async function testRun(
       if (!ready) continue
       if (!existsSync(join(root, 'ready'))) writeFileSync(join(root, 'ready'), 'ok')
       if (!existsSync(join(root, 'run-checks'))) continue
+      const cards = probes(hosts)
       const check = [hub, ...cards.values()]
       if (process.platform === 'win32' && !hub.isWindowMessageHooked(0x16))
         throw Error('Manager missing session cancellation hook')
       if (check.some((w) => w.webContents.isLoading())) continue
+      await checkHandoff(hosts, ws, sync)
       const initial = ws.read()
       const projectWindow = cards.get('a')!
       const project = initial.widgets.find((c) => c.id === 'a')!
       const startHeight = project.home.height
       const resize = async (phase: 'start' | 'preview' | 'cancel' | 'commit') => {
-        const message = { phase, edge: 's', x: 0, y: phase === 'start' ? 0 : 80 }
-        await projectWindow.webContents.executeJavaScript(`window.mori.resize(${JSON.stringify(message)})`)
-        await pause()
+        await projectWindow.gesture(phase, 's', 0, phase === 'start' ? 0 : 80)
       }
       if (
         (await projectWindow.webContents.executeJavaScript(
@@ -206,6 +216,7 @@ export async function testRun(
       await switchTo('en')
       await checkCarry(hub, cards.get('today')!, ws, sync, 'en')
       await checkPhotoRestore(cards.get('gallery')!)
+      await checkPhotoHandoff(cards.get('gallery')!, ws, sync)
       await checkFolder(cards.get('gallery')!, ws)
       const originalSize = hub.getContentSize()
       hub.setContentSize(700, 510)

@@ -2,12 +2,6 @@ import type { Placement, Rect } from './model'
 
 export const edges = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'] as const
 export type Edge = (typeof edges)[number]
-export type ResizeMessage = {
-  phase: 'start' | 'preview' | 'commit' | 'cancel'
-  edge: Edge
-  x: number
-  y: number
-}
 
 // Keep the opposite edge fixed. Screen deltas and work areas are both in DIP.
 export function resized(start: Placement, area: Rect, edge: Edge, dx: number, dy: number): Placement {

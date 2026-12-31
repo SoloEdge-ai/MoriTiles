@@ -1,4 +1,6 @@
-import { app, type BrowserWindow } from 'electron'
+import { app } from 'electron'
+import type { DisplayHosts } from '../src/display-hosts'
+import { probes } from './card-probe'
 import { cpus } from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
 import { testing } from '../src/storage'
@@ -6,13 +8,10 @@ import type { Workspace } from '../src/workspace'
 
 // Compare like-for-like renderers in an empty, disposable desktop. Never
 // include a manager, live network, personal albums or an external MCP client.
-export async function measure(
-  cards: Map<string, BrowserWindow>,
-  ws: Workspace,
-  sync: (force: boolean) => void,
-) {
+export async function measure(hosts: DisplayHosts, ws: Workspace, sync: (force: boolean) => void) {
   if (!testing || process.platform !== 'win32' || ws.read().widgets.length)
     throw Error('Expected an empty test desktop')
+  const cards = hosts.cards
   for (const count of [0, 1, 6, 12, 20]) {
     for (let index = cards.size; index < count; index++) {
       ws.widget({
@@ -30,12 +29,14 @@ export async function measure(
     sync(true)
     if (cards.size !== count) throw Error('Missing sample window')
     await wait(2500)
-    for (const win of cards.values()) {
-      if (win.isVisible()) throw Error('Expected hidden windows')
+    for (const win of probes(hosts).values()) {
+      if (win.owner.isVisible()) throw Error('Expected hidden windows')
       if (!(await win.webContents.executeJavaScript("!!document.querySelector('.widget')")))
         throw Error('Card not ready')
     }
     const start = app.getAppMetrics()
+    if (start.filter((m) => m.type === 'Tab').length !== Number(count > 0))
+      throw Error('Unexpected renderer count')
     const began = performance.now()
     let totalMiB = 0
     let current = start

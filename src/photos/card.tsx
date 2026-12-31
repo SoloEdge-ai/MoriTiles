@@ -15,10 +15,12 @@ import { useAlbum } from './use-album'
 import { PhotoSources } from './sources'
 import { PhotoFrame, type Slide } from './photo-frame'
 
-type Props = { cardId: string; t: Translate; suspended: boolean; manage: () => void }
+type Props = { cardId: string; initialSlide?: string; t: Translate; suspended: boolean; manage: () => void }
 
-function useSlides(cardId: string, album: Album | undefined, suspended: boolean) {
-  const [choice, choose] = useState<{ anchor?: string; id: string }>()
+function useSlides(cardId: string, album: Album | undefined, suspended: boolean, initialSlide?: string) {
+  const [choice, choose] = useState<{ anchor?: string; id: string; transferred?: boolean } | undefined>(
+    initialSlide ? { id: initialSlide, transferred: true } : undefined,
+  )
   const [missing, mark] = useState<{ album: Album; ids: Set<string> }>()
   const [frames, display] = useState<Slide[]>([])
   const ids = useMemo(
@@ -30,11 +32,15 @@ function useSlides(cardId: string, album: Album | undefined, suspended: boolean)
   // A folder rescan can update the list without changing the user's selection.
   const anchorRemoved = choice?.anchor && choice.anchor !== album?.current && !ids.includes(choice.anchor)
   const keepChoice =
-    choice && !album?.paused && (choice.anchor === album?.current || anchorRemoved) && ids.includes(choice.id)
+    choice &&
+    !album?.paused &&
+    (choice.transferred || choice.anchor === album?.current || anchorRemoved) &&
+    ids.includes(choice.id)
   const selected = keepChoice ? choice.id : album?.current
   useEffect(() => {
+    if (!album) return
     if (choice && !keepChoice) choose(undefined)
-    else if (choice && anchorRemoved) choose({ ...choice, anchor: album?.current })
+    else if (choice && (choice.transferred || anchorRemoved)) choose({ id: choice.id, anchor: album.current })
   }, [choice, keepChoice, anchorRemoved, album?.current])
   // When a file disappears, continue with its successor in the original order.
   let index = selected ? ids.indexOf(selected) : 0
@@ -107,7 +113,7 @@ function useSlides(cardId: string, album: Album | undefined, suspended: boolean)
   return { frames: visible, ids, index, finishFade, target, step }
 }
 
-export function PhotoCard({ cardId, t, suspended, manage }: Props) {
+export function PhotoCard({ cardId, t, suspended, manage, initialSlide }: Props) {
   const source = useAlbum(cardId, t)
   const { album, busy, notice, update } = source
   const [adjusting, setAdjusting] = useState(false)
@@ -115,6 +121,7 @@ export function PhotoCard({ cardId, t, suspended, manage }: Props) {
     cardId,
     album,
     suspended || busy || adjusting,
+    initialSlide,
   )
   const previous = t('Previous photo', '上一张')
   const next = t('Next photo', '下一张')

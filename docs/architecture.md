@@ -16,13 +16,17 @@ Each workspace read derives `carryOver` from actionable tasks with an earlier pl
 
 ## Desktop and displays
 
-The main process owns the management window, tray, global shortcut, and one frameless window per visible card. Renderers run sandboxed with context isolation, local content and a narrow preload bridge. Every half second the desktop checks the revision, local date and display fingerprint. On resume it re-evaluates the layout. Measurement reports expire after six seconds or immediately on a revision or topology change.
+The main process owns the management window, tray, global shortcut, and one transparent frameless window per display with visible cards. A display also gets a temporary window when the pointer carries its first card onto it. Renderers run sandboxed with context isolation, local content and a narrow preload bridge. Every half second the desktop checks the revision, local date and display fingerprint. On resume it re-evaluates the layout. Measurement reports expire after six seconds or immediately on a revision or topology change.
 
 Settings sends only the preference that changed. The main process validates the shortcut and registers a new combination before saving preferences. It releases the previous combination only after the save succeeds. If registration fails at startup, Settings shows the conflict and lets the user retry or choose another combination.
 
 Electron display IDs identify monitors. Each home and current target uses DIP relative to a display work area. Screen bounds and workArea are global DIP. Windows pixels, workPixels and measured coordinates use the native DIP conversion. Other platforms currently scale sizes and keep native origins. Display IDs can change with a driver or dock. A disconnected screen causes temporary placement or a folded card when space is exhausted. Dragging a temporarily placed card updates its fallback. Reconnecting restores the home position. Manual drag allows overlap. Batch layout changes reject collisions, moved locks and stale versions.
 
-Windows cards are ordinary non-topmost windows until summoned. They do not attach to the Explorer desktop. Win+D, shell restarts, physical hotplug, mixed DPI, focus behavior, Wayland window positioning and macOS spaces still need device testing. No screenshots or other apps' content are used to inspect a layout.
+Each display renders one React tree. Same-origin blank frames provide per-card viewports for responsive styles, focus, dialogs and scrolling. React portals share the host preload and renderer. The main process accepts gesture messages from the owning display's main frame and maps measured rectangles back to individual cards. On Windows and Linux, Electron's experimental [setShape](https://www.electronjs.org/docs/latest/api/browser-window#winsetshaperects-windows-linux-experimental) limits hit testing to card and preview rectangles. On macOS the host ignores input between cards according to the pointer location.
+
+The source frame retains pointer capture while the destination displays a preview. A drop saves one versioned placement using the pointer's display, grab offset and logical size. The work area constrains the final bounds. Resize stays on the original display. Escape, lost capture, changed topology or a concurrent workspace revision cancels the gesture. A move preserves card identity and hands off the list scroll offset or current photo ID in memory. The last card leaving a display releases its window.
+
+Windows display hosts are ordinary non-topmost windows until summoned. They do not attach to the Explorer desktop. Win+D, shell restarts, physical hotplug, mixed DPI, focus behavior, Wayland window positioning and macOS spaces still need device testing. No screenshots or other apps' content are used to inspect a layout.
 
 ## Windows session lifecycle
 
@@ -48,7 +52,7 @@ Only framed images need a local SHA-256 digest. An unchanged file reuses its sav
 
 ## Weather and clock
 
-Only weather card windows can invoke weather requests. A new card makes no network requests until the user searches or chooses a city. Each card can use a different city. Search terms go to [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api). After selection, the [forecast endpoint](https://open-meteo.com/en/docs) receives coordinates rounded to two decimals and returns current conditions and the city's daily high and low. Temperatures are rounded to whole degrees Celsius. The service is subject to [Open-Meteo's free non-commercial terms](https://open-meteo.com/en/terms).
+The main process checks the requesting display host and the weather card ID before handling a weather request. A new card makes no network requests until the user searches or chooses a city. Each card can use a different city. Search terms go to [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api). After selection, the [forecast endpoint](https://open-meteo.com/en/docs) receives coordinates rounded to two decimals and returns current conditions and the city's daily high and low. Temperatures are rounded to whole degrees Celsius. The service is subject to [Open-Meteo's free non-commercial terms](https://open-meteo.com/en/terms).
 
 An optional one-time lookup asks for confirmation before contacting [IPWHOIS](https://ipwhois.io/documentation). The provider sees the public IP and may return a city far from the user. The user selects the proposed city before weather requests begin. There is no saved geolocation permission. Closing the picker, selecting a city or closing the widget aborts a pending lookup. The app excludes the IP field from its request and never logs provider responses.
 
